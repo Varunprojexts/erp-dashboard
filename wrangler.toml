@@ -1,0 +1,19 @@
+# Cloudflare Workers config, used by `npm run cf:deploy` (wraps
+# @opennextjs/cloudflare, which itself drives wrangler). Secrets
+# (SUPABASE_SERVICE_ROLE_KEY etc.) are never put here — set them with
+# `wrangler secret put <NAME>` as described in README.md's Deployment
+# section, not in this file.
+name = "erp-dashboard"
+main = ".open-next/worker.js"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+# Non-secret, public-safe env vars can go here; everything else is a
+# `wrangler secret put`. See .env.example for the full list.
+[vars]
+NEXT_PUBLIC_SUPABASE_URL = "https://zdprtmzwbdwxnldqakfc.supabase.co"
+NEXT_PUBLIC_APP_NAME = "Shree Balaji Manpower & Projects"
