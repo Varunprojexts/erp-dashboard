@@ -3,8 +3,8 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Business Operations ERP',
-    template: '%s · Business Operations ERP',
+    default: 'Shree Balaji Manpower & Projects',
+    template: '%s · Shree Balaji Manpower & Projects',
   },
   description: 'Manpower supply and project contracting operations dashboard.',
 };
