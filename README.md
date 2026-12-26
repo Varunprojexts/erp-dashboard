@@ -112,12 +112,15 @@ nothing is role-gated yet). Bootstrapping looks like this:
 1. **First user, via the Supabase Dashboard** (there's no sign-up page in
    the app on purpose — this is an internal tool, not a public product):
    Authentication → Users → Add User, enter their email and a password,
-   and check "Auto Confirm User". A `profiles` row is created for them
-   automatically (see `fn_handle_new_auth_user` in
-   `supabase/migrations/0015_rls.sql`) — it defaults their role to
+   and check "Auto Confirm User". A `profiles` row is created
+   automatically for this first user only (see `fn_handle_new_auth_user`
+   in `supabase/migrations/0020_security_and_permissions.sql`) — it defaults their role to
    `admin` and their organization to whichever organization was created
    first (either from `seed.sql` or one you insert into `organizations`
    yourself). Log in with that email/password at `/login`.
+   Also turn off "Allow new users to sign up" in the Supabase
+   Authentication settings: the app never needs it. Later users added from
+   the Dashboard get no profile and so no access; use step 2 instead.
 2. **The remaining four, from inside the app**: once logged in, go to
    **Settings → Users** and use "Add user" — enter their email, display
    name, role, and a temporary password (8+ characters), and share the
@@ -174,11 +177,10 @@ day-to-day mistakes; it's a whole-project disaster-recovery step.
 
 ## Troubleshooting
 
-- **Login works but the app looks empty / "no organization"**: check that
-  the user's `profiles` row got an `organization_id`. `fn_handle_new_auth_user`
-  falls back to "the oldest organization in the table" if no
-  `organization_id` was passed in `auth.users`' metadata — make sure at
-  least one row exists in `organizations` before creating the first user.
+- **"This account does not have access" at login**: the user is deactivated,
+  or has no `profiles` row. Add or reactivate them from Settings → Users.
+  For the very first user, make sure at least one row exists in
+  `organizations` before creating them, or no profile is created.
 - **"Add user" in Settings fails**: confirm `SUPABASE_SERVICE_ROLE_KEY` is
   set correctly in your environment (it's required for that action — see
   `src/lib/supabase/admin.ts`) and that you're not accidentally pointed at

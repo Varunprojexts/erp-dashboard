@@ -51,7 +51,7 @@ export default async function UsersPage() {
                     {u.last_login_at ? new Date(u.last_login_at).toLocaleString('en-IN') : '—'}
                   </TableCell>
                   <TableCell className="text-right">
-                    <UserStatusToggle userId={u.id} isActive={u.is_active} />
+                    <UserStatusToggle userId={u.id} isActive={u.is_active} isSelf={u.id === me.id} />
                   </TableCell>
                 </TableRow>
               ))}

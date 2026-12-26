@@ -22,11 +22,12 @@ export async function getCurrentProfile(): Promise<{ profile: Profile; email: st
   const { data: profile, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
 
   if (error || !profile) {
-    // A signed-in auth.users row with no profiles row is a provisioning bug,
-    // not a normal "not logged in" state — fail loudly rather than looping
+    // Either this user was deactivated while signed in (RLS then hides their
+    // profile) or was never added from Settings > Users. Not a normal
+    // "not logged in" state — fail loudly rather than looping
     // back to /login, which would look like an auth failure to the user.
     throw new Error(
-      `Signed in as ${user.email} but no profile row exists for this user. Ask an admin to add you from Settings > Users.`
+      `Signed in as ${user.email} but this account has no active profile. Ask an admin to add or reactivate you from Settings > Users.`
     );
   }
 

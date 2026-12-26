@@ -63,12 +63,10 @@ export async function createUser(input: CreateUserInput): Promise<ActionResult> 
       throw new Error(createError?.message ?? 'Could not create the auth user.');
     }
 
-    // fn_handle_new_auth_user (0015_rls.sql) already fired on the insert
-    // above and created a bare profiles row (role hardcoded to 'admin',
-    // display_name/org from the metadata just passed) — this must be an
-    // upsert, not a plain insert, or it fails on the primary-key conflict
-    // with the row the trigger just created. The upsert is what actually
-    // applies the requested role and is_active.
+    // This is what grants access: since 0020, new auth users get no profile
+    // from the database trigger. It stays an upsert so it also works against
+    // a database where 0020 has not been applied yet and the older trigger
+    // has already created the row.
     const { error: profileError } = await admin.from('profiles').upsert(
       {
         id: created.user.id,
@@ -96,6 +94,10 @@ export async function createUser(input: CreateUserInput): Promise<ActionResult> 
 
 export async function setUserActive(userId: string, isActive: boolean): Promise<ActionResult> {
   try {
+    const { profile } = await getCurrentProfile();
+    if (userId === profile.id && !isActive) {
+      return { success: false, error: 'You cannot deactivate your own account. Ask another user to do it.' };
+    }
     const supabase = await createClient();
     const { error } = await supabase.from('profiles').update({ is_active: isActive }).eq('id', userId);
     if (error) throw error;

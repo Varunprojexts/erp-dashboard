@@ -23,6 +23,19 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
     return { error: 'Incorrect email or password.' };
   }
 
+  // Deactivated users, and logins never added from Settings > Users, have no
+  // profile visible to them (fn_current_org, 0020). RLS blocks their data
+  // either way; this gives them a clear message instead of an error page.
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', data.user.id)
+    .maybeSingle();
+  if (!profileError && !profile) {
+    await supabase.auth.signOut();
+    return { error: 'This account does not have access. Ask an admin to activate it.' };
+  }
+
   // Best-effort: records the login in profiles.last_login_at + audit_logs
   // (spec section 17 lists "login" as an audit action). Never blocks
   // sign-in if it fails for any reason.

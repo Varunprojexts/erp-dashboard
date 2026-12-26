@@ -107,6 +107,13 @@ begin
     ('ramesh.pillai@shreebalajimp.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Ramesh Pillai'))
     returning id into v_user_ramesh;
 
+  -- Since 0020 the auth trigger only creates a profile for the very first user.
+  insert into profiles (id, organization_id, display_name, email, role)
+  select id, v_org, raw_user_meta_data->>'display_name', email, 'admin'
+  from auth.users
+  where id in (v_user_arjun, v_user_priya, v_user_suresh, v_user_kavita, v_user_ramesh)
+  on conflict (id) do nothing;
+
   update profiles set phone = '+91 90000 00001' where id = v_user_arjun;
   update profiles set phone = '+91 90000 00002' where id = v_user_priya;
   update profiles set phone = '+91 90000 00003' where id = v_user_suresh;
