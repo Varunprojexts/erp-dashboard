@@ -8,7 +8,8 @@ import { matchSite, matchWorker, normalize, type Named } from './match';
  * be tested directly (tests/bot.test.ts). handler.ts loads the data, calls
  * step(), and stores the returned draft.
  */
-export interface WorkerOption extends Named { code: string; trade: string }
+/** siteId: the project they are assigned to today, if any. */
+export interface WorkerOption extends Named { code: string; trade: string; siteId?: string | null }
 
 /** Field names match fn_save_daily_entry (0021); keys starting with _ are ignored by it. */
 export interface DraftEntry {
@@ -46,7 +47,8 @@ export type Ask =
 export interface Draft { entries: DraftEntry[]; ask: Ask | null }
 
 export interface Existing { expense: number; advance: number; transport: number; food: number; stay: number; other: number }
-export interface Context { today: string; workers: WorkerOption[]; sites: Named[] }
+/** entered: `${employeeId}|${date}` for days that already have an entry. */
+export interface Context { today: string; workers: WorkerOption[]; sites: Named[]; entered: string[] }
 export type Step =
   | { action: 'draft'; draft: Draft; note?: string }
   | { action: 'confirm' }
@@ -59,6 +61,7 @@ export type Step =
 const YES = /^(yes|y|yeah|yep|ok|okay|k|save|save it|correct|confirm|confirmed|done|haan|ha|avunu|sare|👍|✅)$/;
 const NO = /^(no|n|cancel|stop|clear|delete|dont save|do not save|vaddu|nahi)$/;
 const HELP = /^(help|start|hi|hello|hey|namaste|menu)$/;
+const REPORT = /^(?:please )?(?:send |give |show )?(?:me )?(?:the )?(today|yesterday)?(?: ?s)? ?(?:the )?(?:daily )?(?:pdf|report)$/;
 const MONEY = ['transport', 'food', 'stay', 'other', 'advance'] as const;
 
 export function resolveDate(value: string | null, today: string): { date: string; note?: string } {
@@ -105,6 +108,8 @@ function applyDetails(e: DraftEntry, w: ExtractedWorker) {
   for (const k of MONEY) if (w[k] !== null) e[k] = w[k]!;
 }
 
+const isWorkDay = (e: DraftEntry) => Boolean(e.new_employee || e.work || e.days_planned || e.coming_from || e.stay_details || e.transport || e.food || e.stay || e.other) || e.advance === undefined;
+
 /** Fills in what can be worked out and stops at the first thing only a person can answer. */
 export function resolveDraft(draft: Draft, ctx: Context): Draft {
   draft.ask = null;
@@ -134,6 +139,19 @@ export function resolveDraft(draft: Draft, ctx: Context): Draft {
       }
       if (m.kind === 'one') { e.project_id = m.item.id; e._siteLabel = m.item.name; }
       else e.site_name = e._site;
+      e._siteDone = true;
+    }
+    // No site mentioned: use the one they are assigned to, otherwise ask. Not
+    // for corrections, days already entered, or a message only about an advance.
+    if (!e._site && !e._siteDone && e.mode === 'add' && ctx.sites.length && isWorkDay(e) && !ctx.entered.includes(`${e.employee_id}|${e.entry_date}`)) {
+      const assigned = ctx.workers.find((w) => w.id === e.employee_id)?.siteId;
+      const site = assigned ? ctx.sites.find((s) => s.id === assigned) : undefined;
+      if (!site) {
+        draft.ask = { kind: 'site', index, options: ctx.sites.slice(0, 9).map((s) => ({ id: s.id, label: s.name })) };
+        return draft;
+      }
+      e.project_id = site.id;
+      e._siteLabel = site.name;
       e._siteDone = true;
     }
   }
@@ -195,6 +213,8 @@ export function step(text: string, x: Extraction | null, pending: Draft | null, 
   if (NO.test(plain) && pending?.ask?.kind !== 'site') return { action: 'cancel' };
   if (/^(cancel|stop)$/.test(plain)) return { action: 'cancel' };
   if (HELP.test(plain)) return { action: 'help' };
+  const report = plain.match(REPORT);
+  if (report) return { action: 'report', date: resolveDate(report[1] ?? null, ctx.today).date };
 
   if (pending) {
     const draft = clone(pending);
@@ -282,7 +302,7 @@ export function describeDraft(draft: Draft, today: string, existing: (Existing |
     const e = draft.entries[ask.index]!;
     const list = 'options' in ask ? ask.options.map((o, i) => `${i + 1}. ${o.label}`).join('\n') : '';
     if (ask.kind === 'worker') parts.push(`Which ${e._name}?\n${list}\n\nReply with the number, or NEW if this is a new worker.`);
-    else if (ask.kind === 'site') parts.push(`Which site is "${e._site}"?\n${list}\n0. None of these\n\nReply with the number.`);
+    else if (ask.kind === 'site') parts.push(`${e._site ? `Which site is "${e._site}"?` : `Which site is ${e._name} working at?`}\n${list}\n0. None of these\n\nReply with the number.`);
     else {
       const n = e.new_employee!;
       const missing = [!n.daily_wage && 'daily wage', !n.trade && 'job', !n.phone && 'phone number'].filter(Boolean).join(', ');

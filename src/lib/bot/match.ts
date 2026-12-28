@@ -44,7 +44,7 @@ export function matchWorker<T extends Named>(query: string, workers: T[]): Match
 const SITE_NOISE = new Set(['site', 'project', 'the', 'at', 'company', 'office', 'building', 'work']);
 
 export function matchSite<T extends Named>(query: string, sites: T[]): Match<T> {
-  const words = (s: string) => { const all = normalize(s).split(' ').filter(Boolean); const kept = all.filter((w) => !SITE_NOISE.has(w)); return kept.length ? kept : all; };
+  const words = (s: string) => { const all = normalize(s).replace(/\bdata cent(er|re)\b|\bdatacentre\b/g, 'datacenter').split(' ').filter(Boolean); const kept = all.filter((w) => !SITE_NOISE.has(w)); return kept.length ? kept : all; };
   const q = words(query);
   if (!q.length) return { kind: 'none' };
   const list = sites.map((s) => ({ s, w: words(s.name) }));

@@ -12,10 +12,11 @@ const draftOf = (s: Step): Draft => { assert.equal(s.action, 'draft'); return (s
 
 const ctx: Context = {
   today: '2026-12-28',
+  entered: [],
   workers: [
-    { id: 'w1', name: 'Ramesh Kumar', code: 'E-1', trade: 'Mason' },
-    { id: 'w2', name: 'Suresh Reddy', code: 'E-2', trade: 'Welder' },
-    { id: 'w3', name: 'Suresh Rao', code: 'E-3', trade: 'Helper' },
+    { id: 'w1', name: 'Ramesh Kumar', code: 'E-1', trade: 'Mason', siteId: 's1' },
+    { id: 'w2', name: 'Suresh Reddy', code: 'E-2', trade: 'Welder', siteId: 's1' },
+    { id: 'w3', name: 'Suresh Rao', code: 'E-3', trade: 'Helper', siteId: 's1' },
   ],
   sites: [{ id: 's1', name: 'Microsoft Campus' }, { id: 's2', name: 'Lake View Phase 1' }, { id: 's3', name: 'Lake View Phase 2' }],
 };
@@ -77,6 +78,30 @@ test('sites: noise words ignored, several matches ask, unknown is kept as text',
   assert.equal(none.project_id, undefined);
   assert.equal(none.site_name, 'lake view');
   assert.equal(draftOf(step('no', null, d, ctx)).entries[0]!.site_name, 'lake view', '"no" answers the site question');
+});
+
+test('no site mentioned: the assigned site is used, otherwise the bot asks', () => {
+  const free: Context = { ...ctx, workers: [{ id: 'w1', name: 'Ramesh Kumar', code: 'E-1', trade: 'Mason' }], sites: [{ id: 'm', name: 'Microsoft Datacenter' }, { id: 'a', name: 'Amazon Datacenter' }] };
+  const food = x({ workers: [{ name: 'Ramesh Kumar', food: 100 }] });
+  assert.equal(draftOf(step('m', food, null, ctx)).entries[0]!.project_id, 's1');
+  const d = draftOf(step('m', food, null, free));
+  assert.match(describeDraft(d, ctx.today, [null]), /Which site is Ramesh Kumar working at\?\n1\. Microsoft Datacenter\n2\. Amazon Datacenter/);
+  assert.equal(draftOf(step('2', null, d, free)).entries[0]!.project_id, 'a');
+  assert.equal(draftOf(step('amazon', null, d, free)).entries[0]!.project_id, 'a');
+  assert.equal(draftOf(step('0', null, d, free)).ask, null);
+  const google = draftOf(step('google office', x({ workers: [{ site: 'google office' }] }), d, free));
+  assert.equal(google.entries[0]!.site_name, 'google office', 'any other site can be typed');
+  assert.equal(draftOf(step('m', food, null, { ...free, entered: ['w1|2026-12-28'] })).ask, null, 'a day already entered keeps its site');
+  assert.equal(draftOf(step('m', x({ workers: [{ name: 'Ramesh Kumar', advance: 500 }] }), null, free)).ask, null, 'an advance alone is not a work day');
+  assert.equal(matchSite('microsoft data center', free.sites).kind, 'one');
+  assert.equal(matchSite('Amazon data centre', free.sites).kind, 'one');
+  assert.equal(matchSite('datacenter', free.sites).kind, 'ask');
+});
+
+test('the PDF is sent only when asked, also without the AI', () => {
+  assert.deepEqual(step("Send today's PDF", null, null, ctx), { action: 'report', date: '2026-12-28' });
+  assert.deepEqual(step('pdf', null, null, ctx), { action: 'report', date: '2026-12-28' });
+  assert.deepEqual(step('yesterday report', null, null, ctx), { action: 'report', date: '2026-12-27' });
 });
 
 test('changing the draft before saving', () => {

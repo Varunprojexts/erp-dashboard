@@ -3,8 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { DailyEntryRow, Json } from '@/lib/types/database';
 import { formatINR } from '@/lib/calculations/currency';
 import { formatDay, shiftDate, todayInIndia } from '@/lib/daily/dates';
-import { listDailyEntries, listWorkersWithoutEntry, sumDays } from '@/lib/daily/queries';
-import { describeDraft, HELP_TEXT, step, type Context, type Draft, type Existing } from './conversation';
+import { listDailyEntries, sumDays } from '@/lib/daily/queries';
+import { describeDraft, HELP_TEXT, resolveDate, step, type Context, type Draft, type Existing } from './conversation';
 import type { Extraction } from './extraction';
 import { matchWorker } from './match';
 
@@ -24,17 +24,25 @@ export async function getBotOrganizationId(admin: Admin): Promise<string> {
   return (data as { id: string }).id;
 }
 
-async function loadContext(admin: Admin, org: string): Promise<Context> {
-  const [workers, sites] = await Promise.all([
+async function loadContext(admin: Admin, org: string, dates: string[]): Promise<Context> {
+  const today = todayInIndia();
+  const [workers, sites, assignments, entries] = await Promise.all([
     admin.from('employees').select('id, full_name, employee_code, trade').eq('organization_id', org).is('archived_at', null).order('full_name').limit(1000),
     admin.from('projects').select('id, project_name').eq('organization_id', org).is('archived_at', null)
       .in('status', ['active', 'upcoming', 'on_hold', 'at_risk']).order('project_name').limit(500),
+    admin.from('project_assignments').select('employee_id, project_id').eq('organization_id', org).eq('status', 'active')
+      .lte('start_date', today).or(`end_date.is.null,end_date.gte.${today}`).limit(1000),
+    admin.from('daily_entries').select('employee_id, entry_date').eq('organization_id', org).in('entry_date', dates).limit(1000),
   ]);
   if (workers.error) throw workers.error;
   if (sites.error) throw sites.error;
+  if (assignments.error) throw assignments.error;
+  if (entries.error) throw entries.error;
+  const siteOf = new Map((assignments.data as any[]).map((a) => [a.employee_id as string, a.project_id as string]));
   return {
-    today: todayInIndia(),
-    workers: (workers.data as any[]).map((w) => ({ id: w.id, name: w.full_name, code: w.employee_code, trade: w.trade })),
+    today,
+    entered: (entries.data as any[]).map((e) => `${e.employee_id}|${e.entry_date}`),
+    workers: (workers.data as any[]).map((w) => ({ id: w.id, name: w.full_name, code: w.employee_code, trade: w.trade, siteId: siteOf.get(w.id) ?? null })),
     sites: (sites.data as any[]).map((s) => ({ id: s.id, name: s.project_name })),
   };
 }
@@ -96,8 +104,10 @@ async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotR
     expired = true;
   }
 
-  const ctx = await loadContext(admin, org);
-  const result = step(msg.text, msg.extraction, stored ? (stored.payload as unknown as Draft) : null, ctx);
+  const pending = stored ? (stored.payload as unknown as Draft) : null;
+  const dates = new Set([resolveDate(msg.extraction?.date ?? null, todayInIndia()).date, ...(pending?.entries.map((e) => e.entry_date) ?? [])]);
+  const ctx = await loadContext(admin, org, [...dates]);
+  const result = step(msg.text, msg.extraction, pending, ctx);
 
   switch (result.action) {
     case 'help':
@@ -172,19 +182,4 @@ export async function handleBotMessage(msg: BotMessage): Promise<BotReply> {
   }
   await admin.from('bot_messages').update({ reply: reply as unknown as Json }).eq('chat_id', msg.chatId).eq('message_id', msg.messageId);
   return reply;
-}
-
-export async function eveningSummary(date: string) {
-  const admin = createAdminClient();
-  const org = await getBotOrganizationId(admin);
-  const [rows, missing, senders] = await Promise.all([
-    listDailyEntries(admin, org, date),
-    listWorkersWithoutEntry(admin, org, date),
-    admin.from('bot_senders').select('chat_id, display_name').eq('organization_id', org).eq('is_active', true),
-  ]);
-  if (senders.error) throw senders.error;
-  const t = sumDays(rows);
-  const lines = [rows.length ? `${formatDay(date)}: ${t.workers} worker${t.workers === 1 ? '' : 's'}, ${rs(t.expense)} spent${t.advance ? `, ${rs(t.advance)} in advances` : ''}.` : `No entries yet for ${formatDay(date)}.`];
-  if (missing.length) lines.push('', `No entry today for: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ` and ${missing.length - 20} more` : ''}. Were they working?`);
-  return { text: lines.join('\n'), has_entries: rows.length > 0, missing, chats: (senders.data ?? []) as { chat_id: string; display_name: string }[] };
 }

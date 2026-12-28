@@ -14,7 +14,7 @@ the worker and site, asks if anything is unclear, and saves only after YES.
 
 Below, `SITE` is `https://erp-dashboard.sakkivarunn.workers.dev`.
 
-## Scenario 1: messages
+## The scenario
 
 | # | Module | Settings |
 |---|---|---|
@@ -74,15 +74,10 @@ Example message: Kumar is coming from Hyderabad, I paid 500 for transport, today
 Example answer: {"intent":"entry","date":"today","question_worker":null,"question_period":"today","workers":[{"name":"Kumar","is_new":false,"phone":null,"address":null,"coming_from":"Hyderabad","job":null,"site":"microsoft","days":2,"stay_details":"office","notes":null,"transport":500,"food":500,"stay":null,"other":null,"advance":null,"daily_wage":null}]}
 ```
 
-## Scenario 2: evening PDF
+## The PDF
 
-1. Schedule: every day at the time you want.
-2. HTTP > Make a request: GET `SITE/api/bot/evening`, header `x-bot-secret`, parse response on.
-3. HTTP > Get a file: URL `{{2.data.pdf_url}}`, header `x-bot-secret`.
-4. Iterator over `{{2.data.chats}}`.
-5. Telegram Bot > Send a Document: chat ID `{{4.chat_id}}`, file from step 3, caption `{{substring(2.data.text; 0; 1000)}}`.
-
-It goes to everyone who is allowed to use the bot.
+It is never sent on its own. Type "PDF", "yesterday's PDF" or "send the report
+for 20 December" and the bot sends that day's PDF to the person who asked.
 
 ## Allowing a person
 
@@ -91,6 +86,7 @@ They send the bot any message. They then appear in the dashboard under
 
 ## Good to know
 
+- If a message does not say the site, the bot uses the project the worker is assigned to, or asks which one.
 - The site name must match a project in the dashboard. Otherwise the bot still saves the entry, but it does not count in any project's cost or in attendance.
 - Bot spending waits for approval: use **Approve this day** on the Daily Entry page.
 - A message not confirmed within 12 hours is dropped.
