@@ -3,7 +3,7 @@
 # (SUPABASE_SERVICE_ROLE_KEY etc.) are never put here — set them with
 # `wrangler secret put <NAME>` as described in README.md's Deployment
 # section, not in this file.
-name = "erp-dashboard"
+name = "dashboard"
 main = ".open-next/worker.js"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]

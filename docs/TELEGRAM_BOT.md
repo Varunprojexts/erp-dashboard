@@ -9,10 +9,10 @@ the worker and site, asks if anything is unclear, and saves only after YES.
 1. Run `supabase/migrations/0021_daily_entries_and_bot.sql` and then `0022_edit_and_delete_entries.sql` in the Supabase SQL editor.
 2. In Telegram, message **@BotFather**, send `/newbot`, and keep the token it gives you. Only paste it into Make.com.
 3. Make up a long random password (24+ characters). This is the bot secret.
-4. In Cloudflare: Workers & Pages > erp-dashboard > Settings > Variables and Secrets > add a **Secret** named `BOT_API_SECRET` with that password.
+4. In Cloudflare: Workers & Pages > dashboard > Settings > Variables and Secrets > add a **Secret** named `BOT_API_SECRET` with that password.
    `SUPABASE_SERVICE_ROLE_KEY` must be there too.
 
-Below, `SITE` is `https://erp-dashboard.sakkivarunn.workers.dev`.
+Below, `SITE` is `https://dashboard.shresthacompany.workers.dev`.
 
 ## The scenario
 
