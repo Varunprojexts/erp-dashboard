@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { getCurrentProfile } from '@/lib/auth/get-profile';
 import { companySettingsSchema } from '@/lib/validation/settings';
+import { recordExport } from '@/lib/actions/record-export';
 import { actionError, actionOk, type ActionResult } from '@/lib/actions/action-result';
 
 export async function updateCompanySettings(raw: unknown): Promise<ActionResult> {
@@ -106,4 +107,10 @@ export async function setUserActive(userId: string, isActive: boolean): Promise<
   } catch (error) {
     return actionError(error, 'Could not update the user.');
   }
+}
+
+/** Leaves a line in the change history each time someone downloads everything. */
+export async function recordFullDownload(): Promise<void> {
+  const { profile } = await getCurrentProfile();
+  await recordExport(profile.organization_id, profile.id, 'all_data');
 }
