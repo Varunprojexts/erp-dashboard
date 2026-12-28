@@ -11,7 +11,7 @@ import { formatDay, pickEntryDate, todayInIndia } from '@/lib/daily/dates';
 import { listDailyEntries, listWorkersWithoutEntry, sumDays } from '@/lib/daily/queries';
 import { createClient } from '@/lib/supabase/server';
 import { listActiveProjectsForSelect } from '../attendance/queries';
-import { ApproveDayButton, DayPicker } from './day-controls';
+import { ApproveDayButton, DayPicker, DeleteEntryButton } from './day-controls';
 import { DailyEntryDialog, type WorkerChoice } from './entry-dialog';
 
 export default async function DailyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -87,7 +87,10 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
                       </div>
                       {Number(r.advance) > 0 && <div className="text-xs text-muted-foreground">advance <Currency amount={r.advance} /></div>}
                     </div>
-                    <DailyEntryDialog {...choices} row={r} trigger={<Button variant="outline">Change</Button>} />
+                    <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                      <DailyEntryDialog {...choices} row={r} trigger={<Button variant="outline">Change</Button>} />
+                      <DeleteEntryButton id={r.id} name={r.full_name} day={formatDay(date)} />
+                    </div>
                   </div>
                 </li>
               ))}

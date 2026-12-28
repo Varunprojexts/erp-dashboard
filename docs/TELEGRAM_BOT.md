@@ -6,7 +6,7 @@ the worker and site, asks if anything is unclear, and saves only after YES.
 
 ## Before you start
 
-1. Run `supabase/migrations/0021_daily_entries_and_bot.sql` in the Supabase SQL editor.
+1. Run `supabase/migrations/0021_daily_entries_and_bot.sql` and then `0022_edit_and_delete_entries.sql` in the Supabase SQL editor.
 2. In Telegram, message **@BotFather**, send `/newbot`, and keep the token it gives you. Only paste it into Make.com.
 3. Make up a long random password (24+ characters). This is the bot secret.
 4. In Cloudflare: Workers & Pages > erp-dashboard > Settings > Variables and Secrets > add a **Secret** named `BOT_API_SECRET` with that password.
@@ -61,7 +61,8 @@ Today's date in India is {{formatDate(now; "YYYY-MM-DD"; "Asia/Kolkata")}}.
 Rules:
 - entry = new details about a worker. correct = change something ("change", "make it", "wrong"). question = asking about spending or work. report = asking for the PDF or the day's list.
 - Use null for anything not said. Never guess a name, amount, date or site.
-- One item in "workers" for each person. If no name is given, use null for the name.
+- One item in "workers" for each person, however many there are. Never leave anyone out or join two people. If no name is given, use null for the name.
+- A detail said for everyone ("all at Microsoft site", "food 200 each") goes in every person's item. If only one total is given for several people, do not split it: write it in the first person's notes.
 - Amounts are plain numbers in rupees: "1.5k" is 1500.
 - transport = travel. food = meals; food together with miscellaneous in one amount also goes in food. stay = paid for room or accommodation. other = anything else.
 - advance = only when the message says advance, or that it will be cut from wages.
@@ -73,6 +74,20 @@ Rules:
 Example message: Kumar is coming from Hyderabad, I paid 500 for transport, today he goes to microsoft site for 2 days. Stay is set at the office and I am sending 500 for food and other expenses.
 Example answer: {"intent":"entry","date":"today","question_worker":null,"question_period":"today","workers":[{"name":"Kumar","is_new":false,"phone":null,"address":null,"coming_from":"Hyderabad","job":null,"site":"microsoft","days":2,"stay_details":"office","notes":null,"transport":500,"food":500,"stay":null,"other":null,"advance":null,"daily_wage":null}]}
 ```
+
+## Many workers in one message
+
+Up to 30 people fit in one message, best with one person on each line. The bot
+asks for missing wages and jobs of all new workers in one question, asks for
+the site once for everyone, shows the whole list, and saves all of them on one
+YES. "Remove Ravi" leaves one person out before saving.
+
+## Changing and deleting
+
+- "Change Kumar food to 300" replaces a saved amount.
+- "Delete Kumar's entry for yesterday" removes the whole day, after YES.
+- Both also work on the Daily entry page, with **Change** and **Delete**.
+- Approved money can still be changed, and then waits for approval again. Money marked as paid, or wages locked in payroll, cannot be changed here.
 
 ## The PDF
 

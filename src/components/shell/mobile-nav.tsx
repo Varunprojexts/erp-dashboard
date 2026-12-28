@@ -20,9 +20,9 @@ export function MobileNav() {
         <SheetTitle className="px-4 pt-4">
           <div className="flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              SB
+              SC
             </div>
-            Shree Balaji Manpower & Projects
+            Shrestha Company
           </div>
         </SheetTitle>
         <div onClick={() => setOpen(false)}>

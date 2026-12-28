@@ -32,6 +32,19 @@ export async function saveDailyEntry(input: DailyEntryInput): Promise<ActionResu
   }
 }
 
+export async function deleteDailyEntry(id: string): Promise<ActionResult> {
+  try {
+    const { profile } = await getCurrentProfile();
+    const supabase = await createClient();
+    const { error } = await supabase.rpc('fn_delete_daily_entry', { p_organization_id: profile.organization_id, p_entry_id: id, p_actor: profile.id });
+    if (error) throw error;
+    refresh();
+    return actionOk(undefined);
+  } catch (error) {
+    return actionError(error, 'Could not delete this entry.');
+  }
+}
+
 export async function approveDay(date: string): Promise<ActionResult<number>> {
   try {
     if (!isIsoDate(date)) return { success: false, error: 'Invalid date.' };

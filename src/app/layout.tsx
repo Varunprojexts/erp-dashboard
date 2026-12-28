@@ -3,8 +3,8 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Shree Balaji Manpower & Projects',
-    template: '%s · Shree Balaji Manpower & Projects',
+    default: 'Shrestha Company',
+    template: '%s · Shrestha Company',
   },
   description: 'Manpower supply and project contracting operations dashboard.',
 };

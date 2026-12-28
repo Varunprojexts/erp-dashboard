@@ -74,17 +74,17 @@ begin
   ----------------------------------------------------------------------------
   -- Organization + settings
   ----------------------------------------------------------------------------
-  insert into organizations (name) values ('Shree Balaji Manpower & Projects Pvt. Ltd.') returning id into v_org;
+  insert into organizations (name) values ('Shrestha Company Pvt. Ltd.') returning id into v_org;
 
   insert into company_settings (
     organization_id, legal_name, display_name, address_line1, address_line2, city, state, state_code, pincode,
     gstin, pan, phone, email, website, bank_name, bank_account_name, bank_account_no, bank_ifsc, bank_branch, upi_id,
     authorised_signatory_name, authorised_signatory_designation, default_gst_rate
   ) values (
-    v_org, 'Shree Balaji Manpower & Projects Private Limited', 'Shree Balaji Manpower & Projects',
+    v_org, 'Shrestha Company Private Limited', 'Shrestha Company',
     'Plot No. 47, MIDC Industrial Area', 'Near Kalyan Phata', 'Kalyan', 'Maharashtra', '27', '421301',
-    '27AABCS1234A1Z5', 'AABCS1234A', '+91 98200 12345', 'accounts@shreebalajimp.example', 'https://shreebalajimp.example',
-    'HDFC Bank', 'Shree Balaji Manpower & Projects Pvt Ltd', '50200012345678', 'HDFC0001234', 'Kalyan Branch', 'shreebalaji@hdfcbank',
+    '27AABCS1234A1Z5', 'AABCS1234A', '+91 98200 12345', 'accounts@shresthacompany.example', 'https://shresthacompany.example',
+    'HDFC Bank', 'Shrestha Company Pvt Ltd', '50200012345678', 'HDFC0001234', 'Kalyan Branch', 'shrestha@hdfcbank',
     'Arjun Mehta', 'Director', 18.00
   );
 
@@ -92,19 +92,19 @@ begin
   -- Five users with equal access
   ----------------------------------------------------------------------------
   insert into auth.users (email, raw_user_meta_data) values
-    ('arjun.mehta@shreebalajimp.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Arjun Mehta'))
+    ('arjun.mehta@shresthacompany.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Arjun Mehta'))
     returning id into v_user_arjun;
   insert into auth.users (email, raw_user_meta_data) values
-    ('priya.nair@shreebalajimp.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Priya Nair'))
+    ('priya.nair@shresthacompany.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Priya Nair'))
     returning id into v_user_priya;
   insert into auth.users (email, raw_user_meta_data) values
-    ('suresh.iyer@shreebalajimp.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Suresh Iyer'))
+    ('suresh.iyer@shresthacompany.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Suresh Iyer'))
     returning id into v_user_suresh;
   insert into auth.users (email, raw_user_meta_data) values
-    ('kavita.rao@shreebalajimp.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Kavita Rao'))
+    ('kavita.rao@shresthacompany.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Kavita Rao'))
     returning id into v_user_kavita;
   insert into auth.users (email, raw_user_meta_data) values
-    ('ramesh.pillai@shreebalajimp.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Ramesh Pillai'))
+    ('ramesh.pillai@shresthacompany.example', jsonb_build_object('organization_id', v_org, 'display_name', 'Ramesh Pillai'))
     returning id into v_user_ramesh;
 
   -- Since 0020 the auth trigger only creates a profile for the very first user.

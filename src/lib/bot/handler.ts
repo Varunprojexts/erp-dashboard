@@ -4,7 +4,7 @@ import type { DailyEntryRow, Json } from '@/lib/types/database';
 import { formatINR } from '@/lib/calculations/currency';
 import { formatDay, shiftDate, todayInIndia } from '@/lib/daily/dates';
 import { listDailyEntries, sumDays } from '@/lib/daily/queries';
-import { describeDraft, HELP_TEXT, resolveDate, step, type Context, type Draft, type Existing } from './conversation';
+import { describeDraft, HELP_TEXT, resolveDate, resolveDraft, step, type Context, type Draft, type DraftEntry, type Existing } from './conversation';
 import type { Extraction } from './extraction';
 import { matchWorker } from './match';
 
@@ -48,17 +48,22 @@ async function loadContext(admin: Admin, org: string, dates: string[]): Promise<
 }
 
 async function loadExisting(admin: Admin, draft: Draft): Promise<(Existing | null)[]> {
-  return Promise.all(draft.entries.map(async (e) => {
-    if (!e.employee_id) return null;
-    const { data, error } = await admin.from('v_daily_entries').select('*').eq('employee_id', e.employee_id).eq('entry_date', e.entry_date).maybeSingle();
-    if (error) throw error;
-    const row = data as DailyEntryRow | null;
-    return row && {
+  const known = draft.entries.filter((e) => e.employee_id);
+  if (!known.length) return draft.entries.map(() => null);
+  const { data, error } = await admin.from('v_daily_entries').select('*')
+    .in('employee_id', [...new Set(known.map((e) => e.employee_id!))]).in('entry_date', [...new Set(known.map((e) => e.entry_date))]).limit(1000);
+  if (error) throw error;
+  const rows = (data ?? []) as DailyEntryRow[];
+  return draft.entries.map((e) => {
+    const row = rows.find((r) => r.employee_id === e.employee_id && r.entry_date === e.entry_date);
+    return row ? {
       expense: Number(row.total_expense), advance: Number(row.advance), transport: Number(row.transport),
       food: Number(row.food), stay: Number(row.stay), other: Number(row.other),
-    };
-  }));
+    } : null;
+  });
 }
+
+const nameOf = (e: DraftEntry) => e._label?.replace(/ \(.*/, '') ?? e.new_employee?.full_name ?? e._name;
 
 async function answerQuestion(admin: Admin, org: string, ctx: Context, name: string | null, period: Extraction['question_period']): Promise<string> {
   const from = { today: ctx.today, yesterday: shiftDate(ctx.today, -1), week: shiftDate(ctx.today, -6), month: `${ctx.today.slice(0, 7)}-01`, all: null }[period];
@@ -110,6 +115,8 @@ async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotR
   const result = step(msg.text, msg.extraction, pending, ctx);
 
   switch (result.action) {
+    case 'say':
+      return say(result.text);
     case 'help':
       return say(HELP_TEXT);
     case 'unclear':
@@ -132,18 +139,33 @@ async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotR
         throw saveError;
       }
       if (!count) return say('This was already saved.');
-      const names = draft.entries.map((e) => e._label?.replace(/ \(.*/, '') ?? e.new_employee?.full_name ?? e._name);
+      const saved = draft.entries.filter((e) => e.mode !== 'delete').map(nameOf);
+      const deleted = draft.entries.filter((e) => e.mode === 'delete').map(nameOf);
+      const done = [saved.length && `Saved${saved.length > 1 ? ` ${saved.length} workers` : ''}: ${saved.join(', ')}.`, deleted.length && `Deleted: ${deleted.join(', ')}.`].filter(Boolean).join('\n');
       const day = await listDailyEntries(admin, org, draft.entries[0]!.entry_date);
       const t = sumDays(day);
-      return say(`Saved: ${names.join(', ')}.\n\n${formatDay(draft.entries[0]!.entry_date)} so far: ${t.workers} worker${t.workers === 1 ? '' : 's'}, ${rs(t.expense)} spent.`);
+      return say(`${done}\n\n${formatDay(draft.entries[0]!.entry_date)} so far: ${t.workers} worker${t.workers === 1 ? '' : 's'}, ${rs(t.expense)} spent.`);
     }
     case 'draft': {
-      const payload = result.draft as unknown as Json;
+      let { draft, note } = result;
+      let existing = await loadExisting(admin, draft);
+      // Nothing to delete for that day: say so instead of asking for a YES.
+      const empty = draft.entries.filter((e, i) => e.mode === 'delete' && e.employee_id && !existing[i]);
+      if (empty.length) {
+        note = [note, ...empty.map((e) => `Nothing is saved for ${nameOf(e)} on ${formatDay(e.entry_date)}, so there is nothing to delete.`)].filter(Boolean).join('\n');
+        draft = resolveDraft({ entries: draft.entries.filter((e) => !empty.includes(e)), ask: null }, ctx);
+        if (!draft.entries.length) {
+          if (stored) await close(stored.id);
+          return say(note);
+        }
+        existing = await loadExisting(admin, draft);
+      }
+      const payload = draft as unknown as Json;
       const saved = stored
         ? await admin.from('bot_drafts').update({ payload, updated_at: new Date().toISOString() }).eq('id', stored.id).eq('status', 'pending')
         : await admin.from('bot_drafts').insert({ organization_id: org, chat_id: msg.chatId, payload });
       if (saved.error) throw saved.error;
-      return say(describeDraft(result.draft, ctx.today, await loadExisting(admin, result.draft), result.note));
+      return say(describeDraft(draft, ctx.today, existing, note));
     }
   }
 }

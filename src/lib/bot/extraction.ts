@@ -20,6 +20,9 @@ const number = (min: number, max: number) =>
     return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 100) / 100 : null;
   }, z.number().nullable());
 
+/** For one message. More would not fit in one Telegram reply. */
+export const MAX_WORKERS = 30;
+
 const workerSchema = z.object({
   name: text(80),
   is_new: z.preprocess((v) => v === true || v === 'true', z.boolean()),
@@ -47,7 +50,7 @@ export const extractionSchema = z.object({
   date: text(20),
   question_worker: text(80),
   question_period: z.preprocess((v) => (typeof v === 'string' ? v.toLowerCase().trim() : v), z.enum(['today', 'yesterday', 'week', 'month', 'all']).catch('today')),
-  workers: z.preprocess((v) => (Array.isArray(v) ? v.slice(0, 30) : []), z.array(z.preprocess((v) => v ?? {}, workerSchema))),
+  workers: z.preprocess((v) => (Array.isArray(v) ? v.slice(0, MAX_WORKERS) : []), z.array(z.preprocess((v) => v ?? {}, workerSchema))),
 });
 
 export type Extraction = z.infer<typeof extractionSchema>;

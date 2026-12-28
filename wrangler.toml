@@ -16,4 +16,4 @@ binding = "ASSETS"
 # `wrangler secret put`. See .env.example for the full list.
 [vars]
 NEXT_PUBLIC_SUPABASE_URL = "https://zdprtmzwbdwxnldqakfc.supabase.co"
-NEXT_PUBLIC_APP_NAME = "Shree Balaji Manpower & Projects"
+NEXT_PUBLIC_APP_NAME = "Shrestha Company"

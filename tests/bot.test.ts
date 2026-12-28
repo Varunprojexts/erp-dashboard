@@ -142,6 +142,77 @@ test('several workers in one message', () => {
   assert.match(text, /Advance \(cut from wages\): ₹1,000/);
 });
 
+const six = ['Arun', 'Bala', 'Chandu', 'Dinesh', 'Eswar', 'Farhan'];
+const sixSites: Context = { ...ctx, sites: [{ id: 'm', name: 'Microsoft Datacenter' }, { id: 'a', name: 'Amazon Datacenter' }] };
+
+test('six new workers in one message: one question for all, then one for the site, then one YES', () => {
+  let d = draftOf(step('m', x({ workers: six.map((name, i) => ({ name, food: 100 * (i + 1) })) }), null, sixSites));
+  assert.equal(d.entries.length, 6);
+  const q = describeDraft(d, ctx.today, []);
+  assert.match(q, /I read 6 workers: Arun, Bala, Chandu, Dinesh, Eswar, Farhan/);
+  assert.match(q, /6 new workers/);
+  d = draftOf(step('Arun 700 electrician 9876543210\nBala 800 mason\n3. Chandu - 650, helper\nDinesh 900 welder, Eswar 750 bar bender', null, d, sixSites));
+  assert.equal(d.ask?.kind, 'new_worker');
+  assert.deepEqual(d.ask?.kind === 'new_worker' && d.ask.indexes, [5], 'only the one left out is asked again');
+  d = draftOf(step('700 painter', null, d, sixSites));
+  assert.deepEqual(d.entries.map((e) => [e.new_employee?.daily_wage, e.new_employee?.trade]), [[700, 'Electrician'], [800, 'Mason'], [650, 'Helper'], [900, 'Welder'], [750, 'Bar bender'], [700, 'Painter']]);
+  assert.equal(d.entries[0]!.new_employee?.phone, '9876543210');
+  assert.match(describeDraft(d, ctx.today, []), /Which site are Arun, .* and Farhan working at/);
+  const split = draftOf(step('Arun 1, Bala 2, Chandu 1, Dinesh 2, Eswar amazon, Farhan 0', null, d, sixSites));
+  assert.deepEqual(split.entries.map((e) => e.project_id), ['m', 'a', 'm', 'a', 'a', undefined]);
+  d = draftOf(step('1', null, d, sixSites));
+  assert.ok(d.entries.every((e) => e.project_id === 'm'));
+  const text = describeDraft(d, ctx.today, []);
+  assert.match(text, /6\) Farhan/);
+  assert.match(text, /All 6 together: ₹2,100/);
+  assert.match(text, /YES to save all 6/);
+  assert.equal(step('yes', null, d, sixSites).action, 'confirm');
+  const less = draftOf(step('remove Bala', null, d, sixSites));
+  assert.deepEqual(less.entries.map((e) => e._name), six.filter((n) => n !== 'Bala'));
+});
+
+test('other ways to answer for several new workers', () => {
+  const d = draftOf(step('m', x({ workers: [{ name: 'Arun', site: 'x' }, { name: 'Bala', site: 'x' }] }), null, ctx));
+  const got = (s: string) => draftOf(step(s, null, d, ctx)).entries.map((e) => [e.new_employee?.daily_wage, e.new_employee?.trade]);
+  assert.deepEqual(got('700 mason\n800 welder'), [[700, 'Mason'], [800, 'Welder']]);
+  assert.deepEqual(got('all 700 helper'), [[700, 'Helper'], [700, 'Helper']]);
+  assert.deepEqual(got('yes'), [[null, null], [null, null]]);
+});
+
+test('thirty workers still fit in one Telegram message', () => {
+  const workers = Array.from({ length: 30 }, (_, i) => ({ name: `Worker Number${i}`, is_new: true, daily_wage: 700, job: 'Helper', site: 'microsoft', transport: 500, food: 200, stay: 300, coming_from: 'Hyderabad' }));
+  const text = describeDraft(draftOf(step('m', x({ workers }), null, ctx)), ctx.today, []);
+  assert.ok(text.length <= 4000, String(text.length));
+  assert.match(text, /30\) Worker Number29.*YES to save all 30/s);
+});
+
+test('the same name twice in one message is not overwritten', () => {
+  const d = draftOf(step('m', x({ workers: [{ name: 'Arun', food: 100 }, { name: 'Arun', food: 200 }, { name: 'Bala', food: 50 }, { name: 'Bala', transport: 60 }] }), null, ctx));
+  assert.deepEqual(d.entries.map((e) => [e._name, e.food, e.transport]), [['Arun', 100, undefined], ['Arun', 200, undefined], ['Bala', 50, 60]]);
+});
+
+test('deleting a saved entry always needs a YES', () => {
+  let d = draftOf(step("Delete Ramesh Kumar's entry for yesterday", x({ intent: 'cancel' }), null, ctx));
+  assert.deepEqual([d.entries[0]!.mode, d.entries[0]!.employee_id, d.entries[0]!.entry_date], ['delete', 'w1', '2026-12-27']);
+  const text = describeDraft(d, ctx.today, [{ expense: 700, advance: 0, transport: 500, food: 200, stay: 0, other: 0 }]);
+  assert.match(text, /Spent: ₹700\nThis whole entry will be DELETED/);
+  assert.match(text, /YES to delete/);
+  assert.equal(step('yes', null, d, ctx).action, 'confirm');
+  assert.equal(step('no', null, d, ctx).action, 'cancel');
+  d = draftOf(step('remove suresh', null, null, ctx));
+  assert.equal(d.ask?.kind, 'worker');
+  assert.doesNotMatch(describeDraft(d, ctx.today, [null]), /NEW/);
+  assert.equal(draftOf(step('2', null, d, ctx)).entries[0]!.employee_id, 'w3');
+  assert.equal(step('delete Venkat', null, null, ctx).action, 'say');
+  assert.equal(step('delete all entries', null, null, ctx).action, 'say');
+  assert.equal(step('delete Ramesh entry for 26 december', null, null, ctx).action, 'say', 'an unread date is never taken as today');
+  assert.equal(draftOf(step('delete Ramesh entry for 26 december', x({ date: '2026-12-26' }), null, ctx)).entries[0]!.entry_date, '2026-12-26');
+  assert.equal(step('delete Ramesh entry for monday', null, null, ctx).action, 'say');
+  assert.equal(step('delete Ramesh entry for 2020-01-01', null, null, ctx).action, 'say');
+  assert.equal(draftOf(step('remove food for ramesh kumar', x({ intent: 'correct', workers: [{ name: 'Ramesh Kumar', food: 0 }] }), null, ctx)).entries[0]!.mode, 'set');
+  assert.equal(draftOf(step('delete ramesh and suresh rao', null, null, ctx)).entries.length, 2);
+});
+
 test('the AI cannot confirm or cancel on its own', () => {
   const d = draftOf(step('m', x({ workers: [{ name: 'Ramesh Kumar', food: 200 }] }), null, ctx));
   assert.equal(step('kumar is going tomorrow', x({ intent: 'confirm', workers: [] }), d, ctx).action, 'draft');
