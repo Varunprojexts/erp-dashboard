@@ -9,7 +9,7 @@ for integrations that are deliberately not wired in yet.
 
 ## Tech stack
 
-Next.js 14 (App Router) + TypeScript, Tailwind + shadcn/ui, Recharts,
+Next.js 15 (App Router) + TypeScript, Tailwind + shadcn/ui, Recharts,
 Supabase (Postgres, Auth, Storage, Realtime), React Hook Form + Zod,
 `pdf-lib` for PDFs, PapaParse for CSV, deployed to Cloudflare Workers via
 the OpenNext Cloudflare adapter. No feature depends on a paid third-party
@@ -17,7 +17,7 @@ API. Full detail in `ARCHITECTURE.md`.
 
 ## Prerequisites
 
-- Node.js ≥ 20 and npm
+- Node.js ≥ 22.19 and npm
 - A [Supabase](https://supabase.com) project (free tier is enough), **or**
   the [Supabase CLI](https://supabase.com/docs/guides/cli) if you'd rather
   run Supabase locally in Docker

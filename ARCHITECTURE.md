@@ -6,7 +6,7 @@ This restates the build plan before implementation, as the master prompt require
 
 | Concern | Choice | Why |
 |---|---|---|
-| Frontend framework | Next.js 14 (App Router) + TypeScript | Server components for fast, secure-by-default data loading; Server Actions for mutations without hand-built API boilerplate. |
+| Frontend framework | Next.js 15 (App Router) + TypeScript | Server components for fast, secure-by-default data loading; Server Actions for mutations without hand-built API boilerplate. |
 | UI | Tailwind CSS + shadcn/ui (Radix primitives) | Accessible, unstyled primitives + utility CSS = high-density professional look without a component-library lock-in. |
 | Charts | Recharts | Lightweight, composable, good defaults for the "meaningful not decorative" charts required. |
 | Database | Supabase PostgreSQL | Real relational integrity, RLS, transactional functions, generous free tier. |

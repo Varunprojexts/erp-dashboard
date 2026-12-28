@@ -13,7 +13,7 @@ export function GlobalSearch() {
   const [groups, setGroups] = React.useState<SearchResultGroup[]>([]);
   const [open, setOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
-  const debounceRef = React.useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
   React.useEffect(() => {
     if (query.trim().length < 2) {

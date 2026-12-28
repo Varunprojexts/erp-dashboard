@@ -17,7 +17,7 @@ export function DataTableToolbar({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [value, setValue] = React.useState(searchParams.get('q') ?? '');
-  const debounceRef = React.useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
   React.useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
