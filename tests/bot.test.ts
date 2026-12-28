@@ -42,6 +42,15 @@ test('the example message: new worker is asked for wage and job, then previewed,
   assert.equal(step('Yes', null, d, ctx).action, 'confirm');
 });
 
+test('the example shows only what is missing, so sending it back keeps the wage already given', () => {
+  let d = draftOf(step('Test Kumar is a new worker, wage 800', x({ intent: 'entry', workers: [{ name: 'Test Kumar', is_new: true, daily_wage: 800, transport: 500 }] }), null, ctx));
+  const text = describeDraft(d, ctx.today, [null]);
+  assert.match(text, /Please send the job, phone number\.\nExample: electrician, 9876543210$/);
+  d = draftOf(step(text.split('Example: ')[1]!, null, d, ctx));
+  assert.equal(d.entries[0]!.new_employee?.daily_wage, 800);
+  assert.equal(d.entries[0]!.new_employee?.trade, 'Electrician');
+});
+
 test('a similar name is a question, never a silent guess', () => {
   const m = matchWorker('Kumar', ctx.workers);
   assert.equal(m.kind, 'ask');

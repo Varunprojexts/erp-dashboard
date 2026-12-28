@@ -305,8 +305,13 @@ export function describeDraft(draft: Draft, today: string, existing: (Existing |
     else if (ask.kind === 'site') parts.push(`${e._site ? `Which site is "${e._site}"?` : `Which site is ${e._name} working at?`}\n${list}\n0. None of these\n\nReply with the number.`);
     else {
       const n = e.new_employee!;
-      const missing = [!n.daily_wage && 'daily wage', !n.trade && 'job', !n.phone && 'phone number'].filter(Boolean).join(', ');
-      parts.push(`${n.full_name} is a new worker. Please send the ${missing}.\nExample: 700, electrician, 9876543210`);
+      // Show only what is missing: people send the example back, and a wage in it would replace theirs.
+      const missing = [
+        !n.daily_wage && ['daily wage', '700'],
+        !n.trade && ['job', 'electrician'],
+        !n.phone && ['phone number', '9876543210'],
+      ].filter((m): m is [string, string] => Boolean(m));
+      parts.push(`${n.full_name} is a new worker. Please send the ${missing.map((m) => m[0]).join(', ')}.\nExample: ${missing.map((m) => m[1]).join(', ')}`);
     }
     return parts.join('\n\n');
   }
