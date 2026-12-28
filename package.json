@@ -70,6 +70,6 @@
   },
   "overrides": {
     "react-remove-scroll": "2.7.2",
-    "postcss": "$postcss"
+    "postcss": "8.5.35"
   }
 }
