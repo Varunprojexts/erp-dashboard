@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
+  NotebookPen,
   Target,
   Building2,
   FolderKanban,
@@ -27,12 +28,13 @@ export interface NavItem {
 }
 
 /**
- * The 16 navigation modules from the spec's "Application navigation"
- * section, in the order the spec lists them (module-boundary routes are
+ * Daily Entry, then the 16 navigation modules from the spec's "Application
+ * navigation" section, in the order the spec lists them (module-boundary routes are
  * documented in ARCHITECTURE.md §3).
  */
 export const NAV_ITEMS: NavItem[] = [
   { title: 'Overview', href: '/overview', icon: LayoutDashboard },
+  { title: 'Daily Entry', href: '/daily', icon: NotebookPen, matchPrefix: true },
   { title: 'Sales Pipeline', href: '/sales', icon: Target, matchPrefix: true },
   { title: 'Customers', href: '/customers', icon: Building2, matchPrefix: true },
   { title: 'Projects', href: '/projects', icon: FolderKanban, matchPrefix: true },
@@ -57,6 +59,7 @@ export interface QuickCreateItem {
 
 /** Spec's quick-create menu: new lead, customer, project, employee, assignment, attendance entry, expense, purchase, inventory item, quotation, invoice, payment, document upload. */
 export const QUICK_CREATE_ITEMS: QuickCreateItem[] = [
+  { title: "Worker's day", href: '/daily?new=1' },
   { title: 'Lead', href: '/sales?new=1' },
   { title: 'Customer', href: '/customers?new=1' },
   { title: 'Project', href: '/projects?new=1' },

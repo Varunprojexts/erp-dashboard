@@ -15,9 +15,14 @@ export default async function SettingsPage() {
         title="Company Settings"
         description="Every GST, numbering, and payroll rule the rest of the app relies on — nothing here is hardcoded."
         actions={
-          <Button variant="outline" asChild>
-            <Link href="/settings/users">Manage users</Link>
-          </Button>
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/settings/bot">Telegram bot</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/settings/users">Manage users</Link>
+            </Button>
+          </>
         }
       />
       <Card>

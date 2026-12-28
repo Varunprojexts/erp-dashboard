@@ -47,9 +47,9 @@ export async function globalSearch(query: string): Promise<SearchResultGroup[]> 
       .limit(5),
     supabase
       .from('employees')
-      .select('id, full_name, employee_code')
+      .select('id, full_name, employee_code, phone')
       .eq('organization_id', profile.organization_id)
-      .or(`full_name.ilike.${like},employee_code.ilike.${like}`)
+      .or(`full_name.ilike.${like},employee_code.ilike.${like},phone.ilike.${like}`)
       .is('archived_at', null)
       .limit(5),
     supabase
@@ -68,6 +68,13 @@ export async function globalSearch(query: string): Promise<SearchResultGroup[]> 
 
   const groups: SearchResultGroup[] = [];
 
+  // Workers first: they are what people look up most.
+  if (employees.data?.length) {
+    groups.push({
+      label: 'Employees',
+      items: employees.data.map((e) => ({ id: e.id, title: e.full_name, subtitle: [e.employee_code, e.phone].filter(Boolean).join(' · '), href: `/employees/${e.id}` })),
+    });
+  }
   if (leads.data?.length) {
     groups.push({
       label: 'Leads',
@@ -84,12 +91,6 @@ export async function globalSearch(query: string): Promise<SearchResultGroup[]> 
     groups.push({
       label: 'Projects',
       items: projects.data.map((p) => ({ id: p.id, title: p.project_name, subtitle: p.project_code, href: `/projects/${p.id}` })),
-    });
-  }
-  if (employees.data?.length) {
-    groups.push({
-      label: 'Employees',
-      items: employees.data.map((e) => ({ id: e.id, title: e.full_name, subtitle: e.employee_code, href: `/employees/${e.id}` })),
     });
   }
   if (invoices.data?.length) {

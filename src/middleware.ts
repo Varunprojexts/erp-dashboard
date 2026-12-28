@@ -11,6 +11,10 @@ import { NextResponse, type NextRequest } from 'next/server';
  * signed out) rather than open.
  */
 export async function middleware(request: NextRequest) {
+  // Called by Make.com, which has no session. Every route under /api/bot
+  // checks the shared secret itself (src/lib/bot/auth.ts).
+  if (request.nextUrl.pathname.startsWith('/api/bot/')) return NextResponse.next();
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(

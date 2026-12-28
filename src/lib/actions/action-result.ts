@@ -10,7 +10,10 @@ export type ActionResult<T = undefined> =
   | { success: false; error: string; fieldErrors?: Record<string, string[]> };
 
 export function actionError(error: unknown, fallback = 'Something went wrong. Please try again.'): ActionResult<never> {
-  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : fallback;
+  const message =
+    typeof error === 'string' ? error
+    : error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message
+    : fallback;
   // Postgres RAISE EXCEPTION messages arrive as `error.message` via
   // PostgrestError too, already human-readable (see migrations' RAISE
   // EXCEPTION text) — pass them through as-is rather than a generic string.

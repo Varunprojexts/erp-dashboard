@@ -50,7 +50,7 @@ export function GlobalSearch() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => groups.length > 0 && setOpen(true)}
-            placeholder="Search customers, projects, employees, invoices…"
+            placeholder="Search a worker, customer, project, invoice…"
             className="pl-8"
           />
         </div>

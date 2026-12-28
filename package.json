@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:calc": "tsx tests/calculations.test.ts",
+    "test:bot": "tsx tests/bot.test.ts",
     "db:migrate:local": "bash scripts/run_migrations.sh",
     "cf:build": "opennextjs-cloudflare build",
     "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",

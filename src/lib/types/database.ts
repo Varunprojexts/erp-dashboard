@@ -334,8 +334,56 @@ export interface Expense {
   entered_by: string | null;
   no_project_ack: boolean;
   notes: string | null;
+  employee_id: string | null;
+  daily_entry_id: string | null;
+  spend_type: 'transport' | 'food' | 'stay' | 'other' | null;
   created_at: string;
   archived_at: string | null;
+}
+
+export interface DailyEntry {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  entry_date: string;
+  project_id: string | null;
+  site_name: string | null;
+  work: string | null;
+  days_planned: number | null;
+  coming_from: string | null;
+  stay_details: string | null;
+  notes: string | null;
+  source: 'dashboard' | 'telegram';
+  entered_by_name: string | null;
+  created_at: string;
+}
+
+/** v_daily_entries (0021): one worker's day with the money linked to it. */
+export interface DailyEntryRow extends DailyEntry {
+  site: string | null;
+  full_name: string;
+  employee_code: string;
+  phone: string | null;
+  trade: string;
+  address: string | null;
+  transport: number;
+  food: number;
+  stay: number;
+  other: number;
+  advance: number;
+  total_expense: number;
+  expenses_to_approve: number;
+  attendance_status: AttendanceStatus | null;
+  attendance_to_approve: boolean;
+}
+
+export interface BotSender {
+  id: string;
+  organization_id: string;
+  chat_id: string;
+  display_name: string;
+  is_active: boolean;
+  created_at: string;
 }
 
 export interface Invoice {
@@ -1083,6 +1131,16 @@ export interface Database {
       payroll_adjustments: TableDef<PayrollAdjustment, Partial<PayrollAdjustment> & { organization_id: string; payroll_entry_id: string; adjustment_type: PayrollAdjustment['adjustment_type']; amount: number; reason: string }>;
       payroll_entry_project_allocations: TableDef<PayrollEntryProjectAllocation, Partial<PayrollEntryProjectAllocation> & { organization_id: string; payroll_entry_id: string }>;
       tasks: TableDef<Task, Partial<Task> & { organization_id: string; title: string }>;
+      daily_entries: TableDef<DailyEntry, Partial<DailyEntry> & { organization_id: string; employee_id: string; entry_date: string }>;
+      bot_senders: TableDef<BotSender, Partial<BotSender> & { organization_id: string; chat_id: string; display_name: string }>;
+      bot_drafts: TableDef<
+        { id: string; organization_id: string; chat_id: string; payload: Json; status: 'pending' | 'saved' | 'cancelled'; created_at: string; updated_at: string },
+        { organization_id: string; chat_id: string; payload: Json; status?: 'pending' | 'saved' | 'cancelled'; updated_at?: string }
+      >;
+      bot_messages: TableDef<
+        { id: string; organization_id: string; chat_id: string; message_id: string; body: string | null; reply: Json | null; created_at: string },
+        { organization_id: string; chat_id: string; message_id: string; body?: string | null; reply?: Json | null }
+      >;
       // Deliberately no catch-all index signature here (there used to be
       // one: `[key: string]: TableDef<Record<string, unknown>, ...>`).
       // Every table this app actually queries is listed above by name, and
@@ -1098,6 +1156,7 @@ export interface Database {
     };
     Views: {
       v_project_financials: { Row: ProjectFinancials };
+      v_daily_entries: { Row: DailyEntryRow };
       v_company_overview: { Row: CompanyOverview };
       v_customer_receivables: { Row: CustomerReceivables };
       v_document_expiry: { Row: DocumentRow & { related_name: string | null } };
@@ -1117,6 +1176,10 @@ export interface Database {
       // every view actually queried is listed by name.
     };
     Functions: {
+      // -- daily entries and Telegram bot (0021) ---------------------------
+      fn_save_daily_entry: { Args: { p_organization_id: string; p_entry: Json; p_actor: string | null }; Returns: string };
+      fn_approve_daily_entries: { Args: { p_organization_id: string; p_date: string; p_actor: string }; Returns: number };
+      fn_confirm_bot_draft: { Args: { p_draft_id: string; p_sender_name: string }; Returns: number };
       fn_assign_worker: {
         Args: {
           p_organization_id: string; p_project_id: string; p_employee_id: string; p_trade: string;
