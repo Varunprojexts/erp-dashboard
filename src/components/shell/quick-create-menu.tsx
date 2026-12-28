@@ -17,12 +17,12 @@ export function QuickCreateMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" className="gap-1.5">
+        <Button variant="outline" aria-label="New" className="gap-1.5 px-3 sm:px-5">
           <Plus className="h-4 w-4" />
-          New
+          <span className="hidden sm:inline">New</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel>Quick create</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {QUICK_CREATE_ITEMS.map((item) => (

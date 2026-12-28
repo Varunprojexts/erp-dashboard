@@ -158,7 +158,7 @@ export function DailyEntryDialog({ date, workers, sites, rows, row, defaultOpen 
                 {field('wage', 'Daily wage (₹)', { ...rupees, required: true, min: 1 })}
                 <div className="space-y-1.5">
                   <Label htmlFor="daily-trade">Main job</Label>
-                  <select id="daily-trade" required value={f.trade} onChange={set('trade')} className="h-11 w-full rounded-md border border-input bg-background px-3 text-base">
+                  <select id="daily-trade" required value={f.trade} onChange={set('trade')} className="h-11 w-full rounded-md border border-input bg-field/40 px-3 text-base">
                     <option value="">Choose</option>
                     {TRADES.map((t) => <option key={t}>{t}</option>)}
                   </select>

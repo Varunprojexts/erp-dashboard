@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Settings, User } from 'lucide-react';
+import { ChevronDown, LogOut, Settings, User } from 'lucide-react';
 import Link from 'next/link';
 import {
   DropdownMenu,
@@ -26,10 +26,15 @@ function initials(name: string) {
 export function UserMenu({ name, email, role }: { name: string; email: string; role: string }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex items-center gap-2 rounded-md p-1 outline-none hover:bg-accent">
-        <Avatar className="h-7 w-7">
+      <DropdownMenuTrigger aria-label="My account" className="flex items-center shrink-0 gap-2.5 rounded-full p-0.5 text-left outline-none xl:border xl:border-tint/10 xl:bg-tint/[0.04] xl:pr-4 focus-visible:ring-2 focus-visible:ring-ring hover:bg-accent">
+        <Avatar className="h-10 w-10">
           <AvatarFallback>{initials(name)}</AvatarFallback>
         </Avatar>
+        <span className="hidden max-w-44 leading-tight xl:block">
+          <span className="block truncate text-sm font-medium">{name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{email}</span>
+        </span>
+        <ChevronDown className="hidden h-4 w-4 text-muted-foreground xl:block" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel className="font-normal">

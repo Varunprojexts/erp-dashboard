@@ -1,122 +1,182 @@
 'use client';
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { useId, type ReactNode } from 'react';
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatINR } from '@/lib/calculations/currency';
 import { statusLabel } from '@/components/status-badge';
+import { cn } from '@/lib/utils';
 
-const STATUS_COLORS: Record<string, string> = {
-  draft: '#94a3b8',
-  awaiting_approval: '#f59e0b',
-  upcoming: '#3b82f6',
-  active: '#16a34a',
-  on_hold: '#f59e0b',
-  at_risk: '#dc2626',
-  completed: '#0ea5e9',
-  closed: '#64748b',
-  cancelled: '#ef4444',
-};
+// Colours come from globals.css, so every chart follows the light and dark modes.
+const ORANGE = 'hsl(var(--chart))';
+const LINE = 'hsl(var(--chart-line))';
+const GREEN = 'hsl(var(--chart-good))';
+const INK = 'hsl(var(--foreground))';
+const QUIET = 'hsl(var(--muted-foreground))';
+const TICK = { fontSize: 12, fill: QUIET };
 
-export function ProjectStatusChart({ counts }: { counts: Record<string, number> }) {
-  const data = Object.entries(counts).map(([status, count]) => ({ status: statusLabel(status), rawStatus: status, count }));
+const rupees = (n: number) => formatINR(n, { decimals: 0 });
+const compact = (n: number) =>
+  n >= 10_000_000 ? `${+(n / 10_000_000).toFixed(1)}Cr` : n >= 100_000 ? `${+(n / 100_000).toFixed(1)}L` : n >= 10_000 ? `${+(n / 1000).toFixed(1)}K` : n.toLocaleString('en-IN');
 
-  if (data.length === 0) {
-    return <p className="flex h-64 items-center justify-center text-sm text-muted-foreground">No projects yet.</p>;
-  }
+const useSvgId = () => useId().replace(/:/g, '');
+const Empty = ({ children }: { children: ReactNode }) => (
+  <p className="flex h-56 items-center justify-center px-4 text-center text-sm text-muted-foreground">{children}</p>
+);
 
+export interface SpendDay { date: string; label: string; total: number; workers: number }
+
+const BUBBLE_W = 132;
+const BUBBLE_H = 52;
+
+/** The glowing dot with its bubble. The bubble slides sideways near the edges so it is never cut off. */
+function Marker({ cx = 0, cy = 0, index = 0, payload, count }: { cx?: number; cy?: number; index?: number; payload?: SpendDay; count: number }) {
+  if (!payload) return <g />;
+  const x = cx - BUBBLE_W * (count > 1 ? 0.1 + 0.8 * (index / (count - 1)) : 0.5);
+  const y = cy - BUBBLE_H - 16;
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <BarChart data={data} layout="vertical" margin={{ left: 16, right: 16 }}>
-        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-        <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-        <YAxis type="category" dataKey="status" width={110} tick={{ fontSize: 11 }} />
-        <Tooltip />
-        <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-          {data.map((entry) => (
-            <Cell key={entry.rawStatus} fill={STATUS_COLORS[entry.rawStatus] ?? '#64748b'} />
+    <g pointerEvents="none">
+      <circle cx={cx} cy={cy} r={16} fill={INK} opacity={0.12} />
+      <circle cx={cx} cy={cy} r={9} fill={INK} opacity={0.22} />
+      <circle cx={cx} cy={cy} r={4.5} fill={INK} />
+      <path d={`M${cx - 7} ${y + BUBBLE_H - 1}h14l-7 8z`} fill={INK} />
+      <rect x={x} y={y} width={BUBBLE_W} height={BUBBLE_H} rx={13} fill={INK} />
+      <text x={x + 13} y={y + 21} fontSize={12} fill="hsl(var(--background))" opacity={0.75}>{`${payload.label} · ${payload.workers} worker${payload.workers === 1 ? '' : 's'}`}</text>
+      <text x={x + 13} y={y + 40} fontSize={15} fontWeight={600} fill="hsl(var(--background))">{rupees(payload.total)}</text>
+    </g>
+  );
+}
+
+export function SpendingChart({ days }: { days: SpendDay[] }) {
+  const id = useSvgId();
+  if (!days.some((d) => d.total > 0)) return <Empty>No spending entered in these days yet.</Empty>;
+  const latest = days.reduce((found, d, i) => (d.total > 0 ? i : found), 0);
+  return (
+    <div>
+      <ResponsiveContainer width="100%" height={270}>
+        <ComposedChart key={days.length} data={days} margin={{ top: 72, right: 0, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={ORANGE} stopOpacity={0.85} />
+              <stop offset="1" stopColor={ORANGE} stopOpacity={0.04} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke="hsl(var(--tint) / 0.08)" />
+          <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} minTickGap={18} height={26} />
+          <YAxis orientation="right" tick={TICK} tickLine={false} axisLine={false} width={50} tickCount={5} tickFormatter={(n: number) => `₹${compact(n)}`} />
+          <Tooltip defaultIndex={latest} content={() => null} cursor={{ stroke: 'hsl(var(--tint) / 0.25)' }} />
+          {/* Draws nothing: a bar makes each day a slot, so points line up with their dates and the strip below. */}
+          <Bar dataKey="workers" yAxisId="slots" fill="none" isAnimationActive={false} />
+          <YAxis yAxisId="slots" hide />
+          <Area
+            type="linear"
+            dataKey="total"
+            stroke={LINE}
+            strokeWidth={2}
+            fill={`url(#${id})`}
+            isAnimationActive={false}
+            activeDot={(p: object) => {
+              const { key, ...rest } = p as { key?: string };
+              return <Marker key={key} {...rest} count={days.length} />;
+            }}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+      <div className="mr-[50px] mt-1 flex gap-1" aria-hidden>
+        {days.map((d) => <span key={d.date} className={cn('h-1.5 flex-1 rounded-full', d.workers ? 'bg-[hsl(var(--chart-good))]' : 'bg-tint/10')} />)}
+      </div>
+    </div>
+  );
+}
+
+interface BarItem { name: string; value: number; highlight?: boolean }
+interface BarShape { x?: number; y?: number; width?: number; height?: number; payload?: BarItem }
+
+/** Bars that fade out downwards, each with its number on top; one can be picked out in green. */
+export function FadeBars({ data, money = false, empty, height = 250 }: { data: BarItem[]; money?: boolean; empty: string; height?: number }) {
+  const id = useSvgId();
+  if (!data.some((d) => d.value > 0)) return <Empty>{empty}</Empty>;
+  const show = (n: number) => (money ? (n >= 100_000 ? `₹${compact(n)}` : rupees(n)) : n.toLocaleString('en-IN'));
+  const shape = (p: unknown) => {
+    const { x = 0, y = 0, width = 0, height: h = 0, payload } = p as BarShape;
+    if (!payload) return <g />;
+    const label = show(payload.value);
+    const mid = x + width / 2;
+    const pill = Math.max(46, label.length * 8 + 18);
+    return (
+      <g>
+        <rect x={x} y={y} width={width} height={h} rx={5} fill={`url(#${id}${payload.highlight ? 'g' : 'o'})`} />
+        <rect x={x} y={y} width={width} height={3} rx={1.5} fill={payload.highlight ? GREEN : ORANGE} />
+        {payload.highlight && <rect x={mid - pill / 2} y={y - 32} width={pill} height={24} rx={9} fill={GREEN} />}
+        <text x={mid} y={y - 15} textAnchor="middle" fontSize={13} fontWeight={500} fill={payload.highlight ? 'hsl(var(--success-foreground))' : INK}>{label}</text>
+      </g>
+    );
+  };
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 36, right: 0, left: 0, bottom: 0 }} barCategoryGap="4%">
+        <defs>
+          {[['o', ORANGE], ['g', GREEN]].map(([k, color]) => (
+            <linearGradient key={k} id={id + k} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={color} stopOpacity={0.6} />
+              <stop offset="1" stopColor={color} stopOpacity={0.03} />
+            </linearGradient>
           ))}
-        </Bar>
+        </defs>
+        <XAxis dataKey="name" tick={TICK} tickLine={false} axisLine={false} interval={0} />
+        <YAxis hide domain={[0, 'dataMax']} />
+        <Bar dataKey="value" maxBarSize={96} shape={shape} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-const AGING_COLORS = ['#16a34a', '#eab308', '#f59e0b', '#f97316', '#dc2626'];
+export function WorkersTodayChart({ assigned, available, absent }: { assigned: number; available: number; absent: number }) {
+  return (
+    <FadeBars
+      empty="No workers yet."
+      data={[
+        { name: 'Assigned', value: assigned, highlight: assigned > 0 },
+        { name: 'Available', value: available },
+        { name: 'Absent', value: absent },
+      ]}
+    />
+  );
+}
+
+export function ProjectStatusChart({ counts }: { counts: Record<string, number> }) {
+  const data = Object.entries(counts).map(([status, count]) => ({ status, count })).sort((a, b) => b.count - a.count);
+  if (data.length === 0) return <Empty>No projects yet.</Empty>;
+  const max = data[0]!.count;
+  return (
+    <ul className="space-y-4 pt-3">
+      {data.map(({ status, count }) => (
+        <li key={status}>
+          <div className="mb-1.5 flex justify-between text-sm"><span className="text-muted-foreground">{statusLabel(status)}</span><span className="font-medium">{count}</span></div>
+          <div className="h-2 rounded-full bg-tint/[0.08]">
+            <div className="h-2 rounded-full" style={{ width: `${(count / max) * 100}%`, background: `linear-gradient(90deg, transparent -30%, ${status === 'active' ? GREEN : ORANGE})` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function ReceivablesAgingChart({
   aging,
 }: {
   aging: { not_due: number; overdue_0_30: number; overdue_31_60: number; overdue_61_90: number; overdue_90_plus: number };
 }) {
-  const data = [
-    { bucket: 'Not due', value: aging.not_due },
-    { bucket: '0–30d', value: aging.overdue_0_30 },
-    { bucket: '31–60d', value: aging.overdue_31_60 },
-    { bucket: '61–90d', value: aging.overdue_61_90 },
-    { bucket: '90d+', value: aging.overdue_90_plus },
-  ];
-
-  const total = data.reduce((s, d) => s + d.value, 0);
-  if (total === 0) {
-    return <p className="flex h-64 items-center justify-center text-sm text-muted-foreground">No outstanding receivables.</p>;
-  }
-
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <BarChart data={data} margin={{ left: 8, right: 8 }}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="bucket" tick={{ fontSize: 11 }} />
-        <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => formatINR(v, { withSymbol: false, decimals: 0 })} width={70} />
-        <Tooltip formatter={(v: number) => formatINR(v)} />
-        <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-          {data.map((_, i) => (
-            <Cell key={i} fill={AGING_COLORS[i]} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
-export function WorkersTodayChart({
-  assigned,
-  available,
-  absent,
-}: {
-  assigned: number;
-  available: number;
-  absent: number;
-}) {
-  const data = [
-    { name: 'Assigned', value: assigned, color: '#16a34a' },
-    { name: 'Available', value: available, color: '#3b82f6' },
-    { name: 'Absent', value: absent, color: '#dc2626' },
-  ].filter((d) => d.value > 0);
-
-  if (data.length === 0) {
-    return <p className="flex h-56 items-center justify-center text-sm text-muted-foreground">No workforce data yet.</p>;
-  }
-
-  return (
-    <ResponsiveContainer width="100%" height={220}>
-      <PieChart>
-        <Pie data={data} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} paddingAngle={2}>
-          {data.map((entry) => (
-            <Cell key={entry.name} fill={entry.color} />
-          ))}
-        </Pie>
-        <Tooltip />
-      </PieChart>
-    </ResponsiveContainer>
+    <FadeBars
+      money
+      empty="Nobody owes you money right now."
+      data={[
+        { name: 'Not due', value: aging.not_due, highlight: aging.not_due > 0 },
+        { name: '0–30', value: aging.overdue_0_30 },
+        { name: '31–60', value: aging.overdue_31_60 },
+        { name: '61–90', value: aging.overdue_61_90 },
+        { name: '90+', value: aging.overdue_90_plus },
+      ]}
+    />
   );
 }

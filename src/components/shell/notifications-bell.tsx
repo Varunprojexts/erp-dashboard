@@ -31,6 +31,8 @@ export function NotificationsBell({ organizationId }: { organizationId: string }
 
   React.useEffect(() => {
     load();
+    window.addEventListener('app:refresh', load);
+    return () => window.removeEventListener('app:refresh', load);
   }, [load]);
 
   // Narrow realtime usage per ARCHITECTURE.md: only the notification bell
@@ -54,16 +56,16 @@ export function NotificationsBell({ organizationId }: { organizationId: string }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative">
+        <Button variant="outline" size="icon" aria-label="Notifications" className="relative shrink-0">
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground">
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 p-0">
+      <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-0">
         <div className="flex items-center justify-between border-b px-3 py-2">
           <span className="text-sm font-semibold">Notifications</span>
           {unreadCount > 0 && (

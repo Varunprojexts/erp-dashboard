@@ -81,7 +81,7 @@ export default async function ReportsPage({
 
         <TabsContent value="financials" className="space-y-3">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle>Project financials</CardTitle>
               <div className="flex items-center gap-2">
                 <ProjectStatusFilter />
@@ -140,7 +140,7 @@ export default async function ReportsPage({
             <MiniKpi label="90+ days" value={formatINR(receivablesTotals.d90plus, { decimals: 0 })} tone="destructive" />
           </div>
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle>Customer receivables &amp; ageing</CardTitle>
               <ReceivablesExportButton rows={receivables} />
             </CardHeader>

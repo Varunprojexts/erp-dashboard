@@ -1,11 +1,7 @@
 import type { Config } from 'tailwindcss';
 
-// A high-density, professional palette for office use (spec: "clean,
-// professional, high-density light interface"), with dark-mode tokens kept
-// consistent throughout rather than bolted on (spec: "dark mode only if it
-// can be implemented consistently").
+// All colours come from the tokens in src/app/globals.css.
 const config: Config = {
-  darkMode: ['class'],
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
     extend: {
@@ -47,23 +43,30 @@ const config: Config = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        tint: 'hsl(var(--tint))',
+        field: 'hsl(var(--field))',
         popover: {
           DEFAULT: 'hsl(var(--popover))',
           foreground: 'hsl(var(--popover-foreground))',
         },
       },
+      textColor: {
+        primary: { DEFAULT: 'hsl(var(--primary-ink))' },
+      },
       borderRadius: {
         lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        md: 'calc(var(--radius) - 5px)',
+        sm: 'calc(var(--radius) - 8px)',
       },
-      fontSize: {
-        xs: ['0.75rem', { lineHeight: '1rem' }],
-        sm: ['0.8125rem', { lineHeight: '1.25rem' }], // slightly smaller than Tailwind default for information density
+      fontFamily: {
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [
+    require('tailwindcss-animate'),
+    ({ addVariant }: { addVariant: (name: string, rule: string) => void }) => addVariant('light', '.light &'),
+  ],
 };
 
 export default config;

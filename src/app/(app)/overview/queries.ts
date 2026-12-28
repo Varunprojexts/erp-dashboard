@@ -1,5 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
-import type { CompanyOverview, CustomerReceivables } from '@/lib/types/database';
+import type { CompanyOverview, CustomerReceivables, DailyEntryRow } from '@/lib/types/database';
+import { formatDay, shiftDate } from '@/lib/daily/dates';
+import { listEntriesBetween } from '@/lib/daily/queries';
 
 export async function getCompanyOverview(organizationId: string): Promise<CompanyOverview | null> {
   const supabase = await createClient();
@@ -56,4 +58,24 @@ export async function getTopReceivables(organizationId: string, limit = 5) {
     .order('total_outstanding', { ascending: false })
     .limit(limit);
   return (data ?? []) as CustomerReceivables[];
+}
+
+export interface DaySpend { date: string; label: string; total: number; workers: number; transport: number; food: number; stay: number; other: number }
+
+/** The last 60 days, oldest first with a zero for days without entries, and the entries themselves, newest first. */
+export async function getDailySpending(organizationId: string, today: string): Promise<{ days: DaySpend[]; entries: DailyEntryRow[] }> {
+  const days = Array.from({ length: 60 }, (_, i): DaySpend => {
+    const date = shiftDate(today, i - 59);
+    return { date, label: formatDay(date).replace(/ \d{4}$/, ''), total: 0, workers: 0, transport: 0, food: 0, stay: 0, other: 0 };
+  });
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const entries = await listEntriesBetween(await createClient(), organizationId, days[0]!.date, today);
+  for (const r of entries) {
+    const d = byDate.get(r.entry_date);
+    if (!d) continue;
+    d.workers += 1;
+    d.total += Number(r.total_expense);
+    for (const k of ['transport', 'food', 'stay', 'other'] as const) d[k] += Number(r[k]);
+  }
+  return { days, entries };
 }

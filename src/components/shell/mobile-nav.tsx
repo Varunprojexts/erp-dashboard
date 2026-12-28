@@ -4,7 +4,8 @@ import * as React from 'react';
 import { Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { Sidebar } from '@/components/shell/sidebar';
+import { Brand } from '@/components/shell/brand';
+import { MobileMenu } from '@/components/shell/sidebar';
 
 export function MobileNav() {
   const [open, setOpen] = React.useState(false);
@@ -12,22 +13,15 @@ export function MobileNav() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="lg:hidden">
+        <Button variant="outline" size="icon" aria-label="Menu" className="shrink-0 lg:hidden">
           <Menu className="h-5 w-5" />
         </Button>
       </SheetTrigger>
-      <SheetContent side="left" className="p-0">
-        <SheetTitle className="px-4 pt-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              SC
-            </div>
-            Shrestha Company
-          </div>
+      <SheetContent side="left" className="flex flex-col p-0">
+        <SheetTitle className="px-6 pb-2 pt-5">
+          <Brand />
         </SheetTitle>
-        <div onClick={() => setOpen(false)}>
-          <Sidebar />
-        </div>
+        <MobileMenu onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );

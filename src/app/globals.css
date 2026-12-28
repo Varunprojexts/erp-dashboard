@@ -2,73 +2,156 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Dark is the default; the moon/sun button adds .light to <html>. */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 20% 14%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 20% 14%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 20% 14%;
-    --primary: 222 65% 32%;
+    color-scheme: dark; /* native date pickers, selects and scrollbars */
+    --background: 20 45% 3.5%;
+    --foreground: 28 25% 95%;
+    --card: 20 32% 6.5%;
+    --card-foreground: 28 25% 95%;
+    --popover: 20 26% 9%;
+    --popover-foreground: 28 25% 95%;
+    --primary: 20 82% 46%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 210 20% 96%;
-    --secondary-foreground: 222 20% 14%;
-    --muted: 210 20% 96%;
-    --muted-foreground: 215 15% 42%;
-    --accent: 210 20% 94%;
-    --accent-foreground: 222 20% 14%;
-    --destructive: 0 72% 45%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 142 60% 32%;
-    --success-foreground: 0 0% 100%;
-    --warning: 32 90% 45%;
-    --warning-foreground: 0 0% 100%;
-    --border: 214 20% 88%;
-    --input: 214 20% 88%;
-    --ring: 222 65% 32%;
-    --radius: 0.5rem;
+    --primary-ink: 24 94% 63%; /* the accent when it is used for text */
+    --secondary: 20 18% 15%;
+    --secondary-foreground: 28 25% 95%;
+    --muted: 20 18% 13%;
+    --muted-foreground: 26 12% 68%;
+    --accent: 20 22% 16%;
+    --accent-foreground: 28 25% 97%;
+    --destructive: 2 84% 68%;
+    --destructive-foreground: 0 60% 7%;
+    --success: 142 60% 55%;
+    --success-foreground: 150 60% 5%;
+    --warning: 46 92% 58%;
+    --warning-foreground: 34 70% 7%;
+    --border: 22 18% 16%;
+    --input: 22 16% 23%;
+    --ring: 22 90% 55%;
+    --tint: 0 0% 100%; /* faint overlays: hover, chips, table heads */
+    --field: 0 0% 0%;
+    --chart: 22 88% 56%;
+    --chart-line: 26 96% 70%;
+    --chart-good: 146 62% 55%;
+    --radius: 1.125rem;
   }
 
-  :root[data-theme='dark'] {
-    --background: 222 25% 9%;
-    --foreground: 210 20% 92%;
-    --card: 222 22% 12%;
-    --card-foreground: 210 20% 92%;
-    --popover: 222 22% 12%;
-    --popover-foreground: 210 20% 92%;
-    --primary: 217 70% 62%;
-    --primary-foreground: 222 25% 9%;
-    --secondary: 222 18% 18%;
-    --secondary-foreground: 210 20% 92%;
-    --muted: 222 18% 18%;
-    --muted-foreground: 215 12% 65%;
-    --accent: 222 18% 20%;
-    --accent-foreground: 210 20% 92%;
-    --destructive: 0 62% 55%;
+  :root.light {
+    color-scheme: light;
+    --background: 30 45% 95%;
+    --foreground: 20 35% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 20 35% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 35% 11%;
+    --primary: 20 84% 43%;
+    --primary-ink: 18 88% 36%;
+    --secondary: 28 34% 91%;
+    --secondary-foreground: 20 35% 11%;
+    --muted: 28 34% 92%;
+    --muted-foreground: 20 12% 37%;
+    --accent: 28 44% 92%;
+    --accent-foreground: 20 35% 11%;
+    --destructive: 0 72% 42%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 45% 45%;
+    --success: 148 72% 26%;
     --success-foreground: 0 0% 100%;
-    --warning: 32 85% 55%;
-    --warning-foreground: 222 25% 9%;
-    --border: 222 15% 22%;
-    --input: 222 15% 22%;
-    --ring: 217 70% 62%;
+    --warning: 34 92% 30%;
+    --warning-foreground: 0 0% 100%;
+    --border: 26 28% 87%;
+    --input: 26 20% 76%;
+    --ring: 20 84% 43%;
+    --tint: 20 60% 20%;
+    --field: 0 0% 100%;
+    --chart: 22 88% 52%;
+    --chart-line: 18 86% 42%;
+    --chart-good: 148 60% 36%;
   }
 
   * {
     @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--tint) / 0.2) transparent;
   }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: 'cv11', 'ss01';
+  }
+  option {
+    background-color: hsl(var(--popover));
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.35);
   }
 }
 
-/* High-density office UI: tighten default table/typography spacing everywhere. */
 @layer components {
   .data-table th,
   .data-table td {
-    @apply px-3 py-2 text-sm;
+    @apply px-4 py-2.5 text-sm;
+  }
+
+  /* The glow behind every page: warm light with soft vertical streaks. */
+  .app-backdrop {
+    background-color: hsl(var(--background));
+    background-image:
+      linear-gradient(180deg, transparent, hsl(var(--background)) 24rem),
+      repeating-linear-gradient(97deg, transparent 0 5rem, hsl(24 60% 50% / 0.07) 9rem, transparent 14rem),
+      radial-gradient(46rem 24rem at 78% -6%, hsl(22 80% 40% / 0.42), transparent 70%),
+      radial-gradient(40rem 22rem at 30% -10%, hsl(24 50% 34% / 0.4), transparent 70%);
+  }
+  .light .app-backdrop {
+    background-image:
+      radial-gradient(50rem 28rem at 88% -8%, hsl(24 95% 68% / 0.45), transparent 70%),
+      radial-gradient(40rem 26rem at 8% 105%, hsl(30 90% 75% / 0.35), transparent 70%);
+  }
+
+  .glass {
+    background-color: hsl(var(--card) / 0.9);
+    background-image: radial-gradient(28rem 11rem at 62% -4rem, hsl(24 40% 40% / 0.3), transparent 75%);
+    box-shadow: inset 0 1px 0 hsl(28 60% 85% / 0.07), 0 18px 40px -26px rgb(0 0 0 / 0.9);
+    border-color: hsl(26 40% 70% / 0.08);
+  }
+  .light .glass:not(.ember, .ember-soft) {
+    background-image: none;
+    box-shadow: 0 1px 2px hsl(20 40% 20% / 0.05), 0 16px 36px -26px hsl(20 60% 25% / 0.4);
+    border-color: hsl(var(--border));
+  }
+
+  .rail {
+    background-color: hsl(20 34% 7%);
+    background-image: linear-gradient(180deg, hsl(22 30% 13% / 0.9), transparent 45%);
+    border: 1px solid hsl(26 40% 70% / 0.08);
+  }
+  .light .rail {
+    background: hsl(0 0% 100%);
+    border-color: hsl(var(--border));
+    box-shadow: 0 16px 36px -26px hsl(20 60% 25% / 0.4);
+  }
+
+  /* The two orange cards stay dark-on-orange in both modes, so they always use white text. */
+  .glass.ember {
+    background-image:
+      radial-gradient(26rem 18rem at 88% 4%, hsl(27 88% 52% / 0.75), transparent 72%),
+      linear-gradient(178deg, hsl(21 78% 36%), hsl(20 72% 21%) 42%, hsl(20 55% 8%) 82%);
+    border-color: hsl(26 80% 65% / 0.22);
+    box-shadow: inset 0 1px 0 hsl(30 90% 80% / 0.25), 0 24px 60px -34px hsl(22 90% 45% / 0.8);
+  }
+  .glass.ember-soft {
+    background-image:
+      linear-gradient(90deg, hsl(20 60% 9% / 0.78), transparent 78%),
+      linear-gradient(200deg, hsl(32 88% 54%), hsl(24 80% 38%) 45%, hsl(20 62% 14%));
+    border-color: hsl(30 80% 65% / 0.25);
+  }
+  /* Glossy discs in the corner of the welcome card. */
+  .orb {
+    position: absolute;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 32% 22%, hsl(32 95% 70% / 0.85), hsl(22 75% 30%) 30%, hsl(18 60% 9%) 72%);
+    box-shadow: inset 6px 8px 22px hsl(32 95% 72% / 0.45), inset -10px -14px 30px rgb(0 0 0 / 0.6), 0 20px 40px -10px rgb(0 0 0 / 0.6);
+  }
+  .no-bar {
+    scrollbar-width: none;
   }
 }

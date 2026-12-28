@@ -5,26 +5,32 @@ import {
   Receipt,
   Wallet,
   TrendingUp,
-  AlertTriangle,
+  Percent,
+  Plus,
   Boxes,
   IndianRupee,
 } from 'lucide-react';
-import { PageHeader } from '@/components/page-header';
 import { KpiCard } from '@/components/kpi-card';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Currency } from '@/components/currency';
 import { formatINR, formatIndianNumber, formatPercent } from '@/lib/calculations/currency';
 import { getCurrentProfile } from '@/lib/auth/get-profile';
-import { getCompanyOverview, getProjectStatusCounts, getReceivablesAging, getTopReceivables } from './queries';
+import { getCompanyOverview, getDailySpending, getProjectStatusCounts, getReceivablesAging, getTopReceivables } from './queries';
+import { SpendingPanel } from './spending-panel';
+import { SpendingCards, type SpendingCard } from './spending-cards';
+import { formatDay, shiftDate, todayInIndia } from '@/lib/daily/dates';
+import { sumDays } from '@/lib/daily/queries';
 import { ProjectStatusChart, ReceivablesAgingChart, WorkersTodayChart } from '@/components/charts/overview-charts';
 
 export default async function OverviewPage() {
   const { profile } = await getCurrentProfile();
-  const [overview, statusCounts, aging, topReceivables] = await Promise.all([
+  const today = todayInIndia();
+  const [overview, statusCounts, aging, topReceivables, { days, entries }] = await Promise.all([
     getCompanyOverview(profile.organization_id),
     getProjectStatusCounts(profile.organization_id),
     getReceivablesAging(profile.organization_id),
     getTopReceivables(profile.organization_id),
+    getDailySpending(profile.organization_id, today),
   ]);
 
   const o = overview ?? {
@@ -36,12 +42,61 @@ export default async function OverviewPage() {
     low_stock_items: 0, forecast_gross_profit: 0, current_operating_margin_percent: 0,
   };
 
+  const yesterday = shiftDate(today, -1);
+  const spentToday = days[days.length - 1]!;
+  const enteredToday = entries.filter((e) => e.entry_date === today).slice(0, 5);
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const card = (key: SpendingCard['key'], label: string, from: string, to: string, query: string): SpendingCard => {
+    const rows = entries.filter((e) => e.entry_date >= from && e.entry_date <= to);
+    const t = sumDays(rows);
+    const month = key === 'month';
+    return {
+      key, label, query, total: t.expense, count: rows.length,
+      hint: t.workers === 0 ? 'No workers entered yet' : month ? `${plural(t.workers, 'worker')} on ${plural(new Set(rows.map((r) => r.entry_date)).size, 'day')}` : `${plural(t.workers, 'worker')} entered`,
+      open: month ? 'Open 30 days' : 'Open day',
+      // A day lists everyone. A month can run to hundreds, so it lists the newest and links to the rest.
+      entries: (month ? rows.slice(0, 30) : rows).map((r) => ({
+        id: r.id, name: r.full_name, total: Number(r.total_expense), href: `/daily?date=${r.entry_date}`,
+        detail: month ? [formatDay(r.entry_date), r.site].filter(Boolean).join(' · ') : r.site ?? r.work ?? r.trade,
+      })),
+    };
+  };
+  const cards = [
+    card('today', 'Today', today, today, `date=${today}`),
+    card('yesterday', 'Yesterday', yesterday, yesterday, `date=${yesterday}`),
+    card('month', 'Last 30 days', shiftDate(today, -29), today, 'days=30'),
+  ];
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Overview"
-        description="Live figures across every project, computed from real records — nothing here is hardcoded."
+    <div className="space-y-5">
+      <h1 className="sr-only">Overview</h1>
+      <SpendingPanel
+        days={days}
+        welcome={
+          <Card className="ember-soft relative flex min-h-80 flex-col justify-between overflow-hidden text-white">
+            <span className="orb -bottom-10 -right-12 h-48 w-48" aria-hidden />
+            <span className="orb bottom-6 right-28 h-24 w-24" aria-hidden />
+            <CardHeader className="relative">
+              <p className="text-2xl font-medium leading-snug">Hi {profile.display_name.split(' ')[0]}!<br />Who worked today?</p>
+              <p className="text-white/90">{formatDay(today)}</p>
+              <div className="flex items-center pt-3">
+                {enteredToday.map((e) => (
+                  <span key={e.id} title={e.full_name} className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#5a250b] bg-[#ffd9b3] font-medium text-[#4a1c06]">{e.full_name.charAt(0).toUpperCase()}</span>
+                ))}
+                {spentToday.workers > enteredToday.length && <span className="ml-4 text-sm">+{spentToday.workers - enteredToday.length} more</span>}
+              </div>
+            </CardHeader>
+            <CardContent className="relative">
+              <Link href="/daily?new=1" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-base font-medium text-[#2a1206] hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                <Plus className="h-5 w-5" /> Add worker&apos;s day
+              </Link>
+            </CardContent>
+          </Card>
+        }
+        today={<SpendingCards key="cards" cards={cards} />}
       />
+
+      <h2 className="pt-2 text-xl font-medium">Business</h2>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="Active projects" value={formatIndianNumber(o.active_projects)} icon={FolderKanban} hint={`${o.projects_at_risk} at risk · ${o.projects_overdue} overdue`} />
@@ -57,10 +112,10 @@ export default async function OverviewPage() {
         <KpiCard label="Payroll liability (this month)" value={formatINR(o.current_month_payroll_liability, { decimals: 0 })} icon={Wallet} />
         <KpiCard label="Inventory value" value={formatINR(o.inventory_value, { decimals: 0 })} icon={Boxes} tone={o.low_stock_items > 0 ? 'warning' : 'default'} hint={o.low_stock_items > 0 ? `${o.low_stock_items} low on stock` : 'Stock healthy'} />
         <KpiCard label="Forecast gross profit" value={formatINR(o.forecast_gross_profit, { decimals: 0 })} icon={TrendingUp} tone={o.forecast_gross_profit >= 0 ? 'success' : 'destructive'} />
-        <KpiCard label="Operating margin" value={formatPercent(o.current_operating_margin_percent)} icon={AlertTriangle} tone={o.current_operating_margin_percent >= 0 ? 'success' : 'destructive'} />
+        <KpiCard label="Operating margin" value={formatPercent(o.current_operating_margin_percent)} icon={Percent} tone={o.current_operating_margin_percent >= 0 ? 'success' : 'destructive'} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <CardHeader><CardTitle>Workforce today</CardTitle></CardHeader>
           <CardContent>
@@ -74,7 +129,7 @@ export default async function OverviewPage() {
           </CardContent>
         </Card>
         <Card className="lg:col-span-1">
-          <CardHeader><CardTitle>Receivables aging</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Unpaid invoices, by days late</CardTitle></CardHeader>
           <CardContent>
             <ReceivablesAgingChart aging={aging} />
           </CardContent>

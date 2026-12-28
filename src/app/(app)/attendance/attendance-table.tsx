@@ -50,7 +50,7 @@ export function AttendanceTable({ rows }: { rows: Row[] }) {
   }
 
   return (
-    <div className="rounded-md border bg-card">
+    <div className="glass rounded-lg border bg-card">
       {selected.size > 0 && (
         <div className="flex items-center justify-between border-b bg-primary/5 px-3 py-2">
           <span className="text-sm">{selected.size} selected</span>

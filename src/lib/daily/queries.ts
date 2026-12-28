@@ -15,6 +15,27 @@ export async function listDailyEntries(supabase: Client, organizationId: string,
   return (data ?? []) as DailyEntryRow[];
 }
 
+/** Every entry from one day to another, newest day first. */
+export async function listEntriesBetween(supabase: Client, organizationId: string, from: string, to: string): Promise<DailyEntryRow[]> {
+  const PAGE = 1000; // Supabase returns at most this many rows at a time
+  const rows: DailyEntryRow[] = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from('v_daily_entries')
+      .select('*')
+      .eq('organization_id', organizationId)
+      .gte('entry_date', from)
+      .lte('entry_date', to)
+      .order('entry_date', { ascending: false })
+      .order('full_name')
+      .order('id')
+      .range(rows.length, rows.length + PAGE - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as DailyEntryRow[]));
+    if ((data ?? []).length < PAGE) return rows;
+  }
+}
+
 export async function listEmployeeDays(supabase: Client, employeeId: string, opts: { from?: string; limit?: number } = {}): Promise<DailyEntryRow[]> {
   let query = supabase.from('v_daily_entries').select('*').eq('employee_id', employeeId);
   if (opts.from) query = query.gte('entry_date', opts.from);

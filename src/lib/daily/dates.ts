@@ -26,3 +26,9 @@ export function formatDay(date: string): string {
 export function pickEntryDate(value: unknown, today: string = todayInIndia()): string {
   return isIsoDate(value) && value <= today ? value : today;
 }
+
+/** ?days=30 means the 30 days up to and including today. Anything else means a single day. */
+export function pickDays(value: unknown): number | null {
+  const n = typeof value === 'string' && /^\d{1,2}$/.test(value) ? Number(value) : 0;
+  return n >= 2 && n <= 31 ? n : null;
+}

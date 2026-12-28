@@ -13,6 +13,7 @@ export function GlobalSearch() {
   const [groups, setGroups] = React.useState<SearchResultGroup[]>([]);
   const [open, setOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
   React.useEffect(() => {
@@ -34,6 +35,17 @@ export function GlobalSearch() {
     };
   }, [query]);
 
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   function go(href: string) {
     setOpen(false);
     setQuery('');
@@ -43,21 +55,26 @@ export function GlobalSearch() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
-        <div className="relative w-full max-w-md">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          {loading && <Loader2 className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+        <div className="relative w-full min-w-0 max-w-sm">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          {loading && <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+          {!loading && !query && (
+            <kbd className="pointer-events-none absolute right-1.5 top-1/2 hidden -translate-y-1/2 rounded-full border border-tint/10 bg-tint/[0.07] px-3 py-1.5 font-sans text-xs md:block">Ctrl + K</kbd>
+          )}
           <Input
+            ref={inputRef}
+            aria-label="Search a worker, customer, project or invoice"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => groups.length > 0 && setOpen(true)}
-            placeholder="Search a worker, customer, project, invoice…"
-            className="pl-8"
+            placeholder="Search"
+            className="h-11 rounded-full pl-11"
           />
         </div>
       </PopoverAnchor>
       <PopoverContent
         align="start"
-        className="w-[26rem] max-h-96 overflow-y-auto p-1"
+        className="w-[min(26rem,calc(100vw-2rem))] max-h-96 overflow-y-auto p-1"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {groups.length === 0 && (

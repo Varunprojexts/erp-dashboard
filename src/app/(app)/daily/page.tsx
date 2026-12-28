@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { getCurrentProfile } from '@/lib/auth/get-profile';
 import { formatINR, formatIndianNumber } from '@/lib/calculations/currency';
-import { formatDay, pickEntryDate, todayInIndia } from '@/lib/daily/dates';
-import { listDailyEntries, listWorkersWithoutEntry, sumDays } from '@/lib/daily/queries';
+import { formatDay, pickDays, pickEntryDate, shiftDate, todayInIndia } from '@/lib/daily/dates';
+import { listDailyEntries, listEntriesBetween, listWorkersWithoutEntry, sumDays } from '@/lib/daily/queries';
 import { createClient } from '@/lib/supabase/server';
 import { listActiveProjectsForSelect } from '../attendance/queries';
 import { ApproveDayButton, DayPicker, DeleteEntryButton } from './day-controls';
+import { RangeView } from './range-view';
 import { DailyEntryDialog, type WorkerChoice } from './entry-dialog';
 
 export default async function DailyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -20,6 +21,11 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
   const date = pickEntryDate(params.date, today);
   const { profile } = await getCurrentProfile();
   const supabase = await createClient();
+  const span = pickDays(params.days);
+  if (span) {
+    const from = shiftDate(today, 1 - span);
+    return <RangeView days={span} from={from} to={today} rows={await listEntriesBetween(supabase, profile.organization_id, from, today)} />;
+  }
   const [rows, missing, workers, sites] = await Promise.all([
     listDailyEntries(supabase, profile.organization_id, date),
     listWorkersWithoutEntry(supabase, profile.organization_id, date),

@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  LayoutDashboard,
+  House,
   NotebookPen,
   Target,
   Building2,
@@ -23,33 +23,30 @@ export interface NavItem {
   title: string;
   href: string;
   icon: LucideIcon;
+  group: 'Daily work' | 'Money' | 'More';
   /** matches this href and any sub-route under it */
   matchPrefix?: boolean;
 }
 
-/**
- * Daily Entry, then the 16 navigation modules from the spec's "Application
- * navigation" section, in the order the spec lists them (module-boundary routes are
- * documented in ARCHITECTURE.md §3).
- */
+/** Every module, grouped by how often it is used: the first group is what is needed each day. */
 export const NAV_ITEMS: NavItem[] = [
-  { title: 'Overview', href: '/overview', icon: LayoutDashboard },
-  { title: 'Daily Entry', href: '/daily', icon: NotebookPen, matchPrefix: true },
-  { title: 'Sales Pipeline', href: '/sales', icon: Target, matchPrefix: true },
-  { title: 'Customers', href: '/customers', icon: Building2, matchPrefix: true },
-  { title: 'Projects', href: '/projects', icon: FolderKanban, matchPrefix: true },
-  { title: 'Employees', href: '/employees', icon: Users, matchPrefix: true },
-  { title: 'Scheduling', href: '/scheduling', icon: CalendarRange, matchPrefix: true },
-  { title: 'Attendance', href: '/attendance', icon: ClipboardCheck, matchPrefix: true },
-  { title: 'Payroll', href: '/payroll', icon: Wallet, matchPrefix: true },
-  { title: 'Expenses & Finance', href: '/finance', icon: Receipt, matchPrefix: true },
-  { title: 'Inventory', href: '/inventory', icon: Boxes, matchPrefix: true },
-  { title: 'Vendors & Purchases', href: '/vendors', icon: Truck, matchPrefix: true },
-  { title: 'Quotations', href: '/quotations', icon: FileText, matchPrefix: true },
-  { title: 'Invoices & Payments', href: '/invoices', icon: FileStack, matchPrefix: true },
-  { title: 'Documents', href: '/documents', icon: FolderLock, matchPrefix: true },
-  { title: 'Reports', href: '/reports', icon: BarChart3, matchPrefix: true },
-  { title: 'Settings', href: '/settings', icon: Settings, matchPrefix: true },
+  { title: 'Overview', href: '/overview', icon: House, group: 'Daily work' },
+  { title: 'Daily Entry', href: '/daily', icon: NotebookPen, group: 'Daily work', matchPrefix: true },
+  { title: 'Employees', href: '/employees', icon: Users, group: 'Daily work', matchPrefix: true },
+  { title: 'Attendance', href: '/attendance', icon: ClipboardCheck, group: 'Daily work', matchPrefix: true },
+  { title: 'Projects', href: '/projects', icon: FolderKanban, group: 'Daily work', matchPrefix: true },
+  { title: 'Payroll', href: '/payroll', icon: Wallet, group: 'Money', matchPrefix: true },
+  { title: 'Expenses & Finance', href: '/finance', icon: Receipt, group: 'Money', matchPrefix: true },
+  { title: 'Invoices & Payments', href: '/invoices', icon: FileStack, group: 'Money', matchPrefix: true },
+  { title: 'Quotations', href: '/quotations', icon: FileText, group: 'Money', matchPrefix: true },
+  { title: 'Customers', href: '/customers', icon: Building2, group: 'Money', matchPrefix: true },
+  { title: 'Sales Pipeline', href: '/sales', icon: Target, group: 'Money', matchPrefix: true },
+  { title: 'Scheduling', href: '/scheduling', icon: CalendarRange, group: 'More', matchPrefix: true },
+  { title: 'Inventory', href: '/inventory', icon: Boxes, group: 'More', matchPrefix: true },
+  { title: 'Vendors & Purchases', href: '/vendors', icon: Truck, group: 'More', matchPrefix: true },
+  { title: 'Documents', href: '/documents', icon: FolderLock, group: 'More', matchPrefix: true },
+  { title: 'Reports', href: '/reports', icon: BarChart3, group: 'More', matchPrefix: true },
+  { title: 'Settings', href: '/settings', icon: Settings, group: 'More', matchPrefix: true },
 ];
 
 export interface QuickCreateItem {
