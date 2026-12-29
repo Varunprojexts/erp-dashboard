@@ -7,8 +7,8 @@ const sans = Outfit({ subsets: ['latin', 'latin-ext'], variable: '--font-sans', 
 
 export const metadata: Metadata = {
   title: {
-    default: 'Shrestha Company',
-    template: '%s · Shrestha Company',
+    default: 'Shresta Company',
+    template: '%s · Shresta Company',
   },
   description: 'Manpower supply and project contracting operations dashboard.',
 };

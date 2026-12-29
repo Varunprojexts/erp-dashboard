@@ -1,4 +1,4 @@
-# Shrestha Company — Business Operations & Project ERP
+# Shresta Company — Business Operations & Project ERP
 
 A full-stack, real (not mocked) Business Operations and Project ERP
 dashboard for an Indian GST-registered manpower-supply and

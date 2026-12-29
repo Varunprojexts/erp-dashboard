@@ -74,14 +74,14 @@ begin
   ----------------------------------------------------------------------------
   -- Organization + settings
   ----------------------------------------------------------------------------
-  insert into organizations (name) values ('Shrestha Company Pvt. Ltd.') returning id into v_org;
+  insert into organizations (name) values ('Shresta Company Pvt. Ltd.') returning id into v_org;
 
   insert into company_settings (
     organization_id, legal_name, display_name, address_line1, address_line2, city, state, state_code, pincode,
     gstin, pan, phone, email, website, bank_name, bank_account_name, bank_account_no, bank_ifsc, bank_branch, upi_id,
     authorised_signatory_name, authorised_signatory_designation, default_gst_rate
   ) values (
-    v_org, 'Shrestha Company Private Limited', 'Shrestha Company',
+    v_org, 'Shresta Company Private Limited', 'Shresta Company',
     'Plot No. 47, MIDC Industrial Area', 'Near Kalyan Phata', 'Kalyan', 'Maharashtra', '27', '421301',
     '27AABCS1234A1Z5', 'AABCS1234A', '+91 98200 12345', 'accounts@shresthacompany.example', 'https://shresthacompany.example',
     'HDFC Bank', 'Shrestha Company Pvt Ltd', '50200012345678', 'HDFC0001234', 'Kalyan Branch', 'shrestha@hdfcbank',

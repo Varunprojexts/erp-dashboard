@@ -29,7 +29,7 @@ export function DownloadAllButton() {
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `shrestha-all-data-${today}.xlsx`;
+      link.download = `shresta-all-data-${today}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

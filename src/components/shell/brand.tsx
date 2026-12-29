@@ -19,7 +19,7 @@ export function Brand() {
     <span className="flex items-center gap-3">
       <BrandMark />
       <span className="leading-tight">
-        <span className="block text-base font-medium">Shrestha</span>
+        <span className="block text-base font-medium">Shresta</span>
         <span className="block text-xs text-muted-foreground">Company</span>
       </span>
     </span>

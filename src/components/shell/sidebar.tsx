@@ -52,7 +52,7 @@ export function Rail() {
       <div className="rail group/rail absolute inset-y-3 left-3 flex w-[4.25rem] flex-col overflow-hidden rounded-3xl p-3 transition-[width] duration-200 focus-within:w-60 hover:w-60 hover:shadow-2xl">
         <div className="mb-3 flex shrink-0 items-center gap-3 border-b pb-3 pl-1">
           <BrandMark />
-          <span className={cn(NAME, 'font-medium')}>Shrestha Company</span>
+          <span className={cn(NAME, 'font-medium')}>Shresta Company</span>
         </div>
         <nav aria-label="Main" className="no-bar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden [&>a]:min-h-[1.875rem] [&>a]:shrink">
           {modules.map((item, i) => (
