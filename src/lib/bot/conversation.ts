@@ -1,5 +1,6 @@
 import { formatINR } from '@/lib/calculations/currency';
-import { formatDay, isIsoDate, shiftDate } from '@/lib/daily/dates';
+import { isIsoDate, shiftDate } from '@/lib/daily/dates';
+import { both, dayIn, joinBi, type Bi, type Lang } from './bilingual';
 import { MAX_WORKERS, type ExtractedWorker, type Extraction } from './extraction';
 import { matchSite, matchWorker, normalize, sound, type Named } from './match';
 import { hasTelugu, isNewWord, plainDigits, saysEveryone, TELUGU_HELP, TELUGU_NO, TELUGU_YES, teluguDelete, withoutEveryone } from './telugu';
@@ -52,12 +53,12 @@ export interface Existing { expense: number; advance: number; transport: number;
 /** entered: `${employeeId}|${date}` for days that already have an entry. */
 export interface Context { today: string; workers: WorkerOption[]; sites: Named[]; entered: string[] }
 export type Step =
-  | { action: 'draft'; draft: Draft; note?: string }
+  | { action: 'draft'; draft: Draft; note?: Bi }
   | { action: 'confirm' }
   | { action: 'cancel' }
   | { action: 'question'; worker: string | null; period: Extraction['question_period'] }
   | { action: 'report'; date: string }
-  | { action: 'say'; text: string }
+  | { action: 'say'; text: Bi }
   | { action: 'help' }
   | { action: 'unclear' };
 
@@ -67,16 +68,16 @@ const HELP = /^(help|start|hi|hello|hey|namaste|menu)$/;
 const REPORT = /^(?:please )?(?:send |give |show )?(?:me )?(?:the )?(today|yesterday)?(?: ?s)? ?(?:the )?(?:daily )?(?:pdf|report)$/;
 const MONEY = ['transport', 'food', 'stay', 'other', 'advance'] as const;
 
-export function resolveDate(value: string | null, today: string): { date: string; note?: string } {
+export function resolveDate(value: string | null, today: string): { date: string; note?: Bi } {
   const v = value?.toLowerCase().trim();
   if (!v || v === 'today') return { date: today };
   if (v === 'yesterday') return { date: shiftDate(today, -1) };
   if (isIsoDate(v)) {
-    if (v > today) return { date: today, note: 'I cannot save a future date, so I used today.' };
-    if (v < shiftDate(today, -60)) return { date: today, note: 'That date is more than 60 days old, so I used today. Please add older days in the dashboard.' };
+    if (v > today) return { date: today, note: { en: 'I cannot save a future date, so I used today.', te: 'రాబోయే తేదీకి సేవ్ చేయడం కుదరదు, కాబట్టి ఈరోజు తేదీ తీసుకున్నాను.' } };
+    if (v < shiftDate(today, -60)) return { date: today, note: { en: 'That date is more than 60 days old, so I used today. Please add older days in the dashboard.', te: 'ఆ తేదీ 60 రోజుల కంటే పాతది, కాబట్టి ఈరోజు తేదీ తీసుకున్నాను. పాత రోజులని డాష్‌బోర్డ్‌లో ఎంటర్ చేయండి.' } };
     return { date: v };
   }
-  return { date: today, note: 'I did not understand the date, so I used today.' };
+  return { date: today, note: { en: 'I did not understand the date, so I used today.', te: 'తేదీ అర్థం కాలేదు, కాబట్టి ఈరోజు తేదీ తీసుకున్నాను.' } };
 }
 
 /** "700, 9876543210, electrician" in any order. The AI's reading, when there is one, wins. */
@@ -319,7 +320,11 @@ export function parseDelete(text: string, x: Extraction | null, today: string): 
 
 const isNamed = (e: DraftEntry, name: string) => sound(e._name) === sound(name) || Boolean(e._label && normalize(e._label).startsWith(normalize(name)));
 
-const ASK_DELETE = 'Whose entry should I delete, and for which day? For example:\nDelete Kumar\'s entry for today';
+const ASK_DELETE: Bi = {
+  en: 'Whose entry should I delete, and for which day? For example:\nDelete Kumar\'s entry for today',
+  te: 'ఎవరి ఎంట్రీ డిలీట్ చేయాలి, ఏ రోజుది? ఉదాహరణకు:\nKumar ఈరోజు ఎంట్రీ తీసేయండి',
+};
+export const noWorker = (names: string[]): Bi => ({ en: `I cannot find a worker called ${names.join(' or ')}.`, te: `${names.join(', ')} అనే పేరుతో వర్కర్ దొరకలేదు.` });
 
 const clone = (d: Draft): Draft => JSON.parse(JSON.stringify(d)) as Draft;
 
@@ -345,7 +350,7 @@ export function step(message: string, x: Extraction | null, pending: Draft | nul
       if (matchWorker(name, ctx.workers).kind === 'none') { unknown.push(name); continue; }
       if (!draft.entries.some((e) => e.mode === 'delete' && e.entry_date === removal.date && isNamed(e, name))) draft.entries.push({ mode: 'delete', entry_date: removal.date, _name: name });
     }
-    const note = unknown.length ? `I cannot find a worker called ${unknown.join(' or ')}.` : undefined;
+    const note = unknown.length ? noWorker(unknown) : undefined;
     if (!draft.entries.length) return note && !pending ? { action: 'say', text: note } : { action: 'cancel' };
     return { action: 'draft', draft: resolveDraft(draft, ctx), ...(note ? { note } : {}) };
   }
@@ -354,7 +359,7 @@ export function step(message: string, x: Extraction | null, pending: Draft | nul
     const draft = clone(pending);
     if (draft.ask) {
       if (answer(draft, draft.ask, text, x)) return { action: 'draft', draft: resolveDraft(draft, ctx) };
-      if (yes) return { action: 'draft', draft, note: 'I need this answer before I can save.' };
+      if (yes) return { action: 'draft', draft, note: { en: 'I need this answer before I can save.', te: 'సేవ్ చేయడానికి ముందు దీనికి సమాధానం కావాలి.' } };
     } else if (yes) {
       return { action: 'confirm' };
     }
@@ -392,118 +397,192 @@ export function step(message: string, x: Extraction | null, pending: Draft | nul
     added.add(entry);
     changed = true;
   }
-  if (!changed) return pending ? { action: 'draft', draft: pending, note: 'Sorry, I did not understand that.' } : { action: 'unclear' };
-  const notes = [note, x.workers.length >= MAX_WORKERS && `I can read ${MAX_WORKERS} workers at a time. If you sent more, please send the rest in another message.`].filter(Boolean).join('\n');
+  if (!changed) return pending ? { action: 'draft', draft: pending, note: { en: 'Sorry, I did not understand that.', te: 'క్షమించండి, అది అర్థం కాలేదు.' } } : { action: 'unclear' };
+  const notes = joinBi([note, x.workers.length >= MAX_WORKERS && {
+    en: `I can read ${MAX_WORKERS} workers at a time. If you sent more, please send the rest in another message.`,
+    te: `ఒకసారి ${MAX_WORKERS} మంది వర్కర్ల వివరాలు మాత్రమే చదవగలను. ఇంకా ఉంటే మరో మెసేజ్‌లో పంపండి.`,
+  }]);
   return { action: 'draft', draft: resolveDraft(draft, ctx), ...(notes ? { note: notes } : {}) };
 }
 
 const rs = (n: number) => formatINR(n, { decimals: Number.isInteger(n) ? 0 : 2 });
-const LABEL = { transport: 'Transport', food: 'Food', stay: 'Stay', other: 'Other', advance: 'Advance (cut from wages)' } as const;
+const LABEL = {
+  en: { transport: 'Transport', food: 'Food', stay: 'Stay', other: 'Other', advance: 'Advance (cut from wages)' },
+  te: { transport: 'రవాణా', food: 'భోజనం', stay: 'బస ఖర్చు', other: 'ఇతర ఖర్చు', advance: 'అడ్వాన్స్ (కూలి నుంచి కట్ అవుతుంది)' },
+} as const;
+const pick = (lang: Lang) => (en: string, te: string) => (lang === 'te' ? te : en);
 
-export function describeEntry(e: DraftEntry, today: string, existing?: Existing | null): string {
+export function describeEntry(e: DraftEntry, today: string, existing?: Existing | null, lang: Lang = 'en'): string {
+  const L = pick(lang);
   const lines: string[] = [];
-  const day = e.entry_date === today ? 'today' : e.entry_date === shiftDate(today, -1) ? 'yesterday' : null;
-  lines.push(`${e._label ?? `${e.new_employee?.full_name ?? e._name} (NEW worker)`}`);
-  lines.push(`Date: ${formatDay(e.entry_date)}${day ? ` (${day})` : ''}`);
+  const day = e.entry_date === today ? L('today', 'ఈరోజు') : e.entry_date === shiftDate(today, -1) ? L('yesterday', 'నిన్న') : null;
+  lines.push(`${e._label ?? `${e.new_employee?.full_name ?? e._name} (${L('NEW worker', 'కొత్త వర్కర్')})`}`);
+  lines.push(`${L('Date', 'తేదీ')}: ${dayIn(lang, e.entry_date)}${day ? ` (${day})` : ''}`);
   if (e.mode === 'delete') {
-    if (existing) lines.push(`Spent: ${rs(existing.expense)}${existing.advance ? `, advance: ${rs(existing.advance)}` : ''}`);
-    lines.push('This whole entry will be DELETED.');
+    if (existing) lines.push(`${L('Spent', 'ఖర్చు')}: ${rs(existing.expense)}${existing.advance ? `, ${L('advance', 'అడ్వాన్స్')}: ${rs(existing.advance)}` : ''}`);
+    lines.push(L('This whole entry will be DELETED.', 'ఈ ఎంట్రీ మొత్తం డిలీట్ అవుతుంది.'));
     return lines.join('\n');
   }
   if (e.new_employee) {
-    lines.push(`Daily wage: ${rs(e.new_employee.daily_wage ?? 0)}`, `Job: ${e.new_employee.trade}`, `Phone: ${e.new_employee.phone ?? 'not given'}`);
-    if (e.new_employee.address) lines.push(`Address: ${e.new_employee.address}`);
+    lines.push(`${L('Daily wage', 'రోజు కూలి')}: ${rs(e.new_employee.daily_wage ?? 0)}`, `${L('Job', 'పని')}: ${e.new_employee.trade}`, `${L('Phone', 'ఫోన్')}: ${e.new_employee.phone ?? L('not given', 'ఇవ్వలేదు')}`);
+    if (e.new_employee.address) lines.push(`${L('Address', 'అడ్రస్')}: ${e.new_employee.address}`);
   }
   const site = e._siteLabel ?? e.site_name;
-  if (site) lines.push(`Site: ${site}${e.days_planned ? `, ${e.days_planned} day${e.days_planned > 1 ? 's' : ''}` : ''}${e.project_id ? '' : ' (not a project in the dashboard yet)'}`);
-  else if (e.days_planned) lines.push(`Days: ${e.days_planned}`);
-  if (e.work && !e.new_employee) lines.push(`Job: ${e.work}`);
-  if (e.coming_from) lines.push(`Coming from: ${e.coming_from}`);
-  if (e.stay_details) lines.push(`Stay: ${e.stay_details}`);
-  if (e.notes) lines.push(`Note: ${e.notes}`);
+  const days = e.days_planned;
+  if (site) lines.push(`${L('Site', 'సైట్')}: ${site}${days ? `, ${days} ${L(`day${days > 1 ? 's' : ''}`, days > 1 ? 'రోజులు' : 'రోజు')}` : ''}${e.project_id ? '' : L(' (not a project in the dashboard yet)', ' (డాష్‌బోర్డ్‌లో ఇంకా ప్రాజెక్ట్‌గా లేదు)')}`);
+  else if (days) lines.push(`${L('Days', 'రోజులు')}: ${days}`);
+  if (e.work && !e.new_employee) lines.push(`${L('Job', 'పని')}: ${e.work}`);
+  if (e.coming_from) lines.push(`${L('Coming from', 'ఎక్కడి నుంచి')}: ${e.coming_from}`);
+  if (e.stay_details) lines.push(`${L('Stay', 'బస')}: ${e.stay_details}`);
+  if (e.notes) lines.push(`${L('Note', 'నోట్')}: ${e.notes}`);
   let total = 0;
   for (const k of MONEY) {
     const v = e[k];
     if (v === undefined) continue;
     const was = existing?.[k] ?? 0;
     if (v === 0 && !(e.mode === 'set' && was)) continue;
-    lines.push(`${LABEL[k]}: ${rs(v)}${e.mode === 'set' && was && was !== v ? ` (was ${rs(was)})` : ''}`);
+    lines.push(`${LABEL[lang][k]}: ${rs(v)}${e.mode === 'set' && was && was !== v ? ` (${L('was', 'ఇంతకు ముందు')} ${rs(was)})` : ''}`);
     if (k !== 'advance') total += v;
   }
   if (e.mode === 'add') {
-    if (total) lines.push(`Total: ${rs(total)}`);
-    if (existing) lines.push(`Already saved for this day: ${rs(existing.expense)}. This will be ADDED${total ? `, making ${rs(existing.expense + total)}` : ''}.`);
+    if (total) lines.push(`${L('Total', 'మొత్తం')}: ${rs(total)}`);
+    if (existing) {
+      const sum = rs(existing.expense + total);
+      lines.push(L(
+        `Already saved for this day: ${rs(existing.expense)}. This will be ADDED${total ? `, making ${sum}` : ''}.`,
+        `ఈ తేదీకి ఇప్పటికే ${rs(existing.expense)} సేవ్ అయి ఉంది. ఇది దానికి కలుస్తుంది${total ? `, మొత్తం ${sum} అవుతుంది` : ''}.`
+      ));
+    }
   } else {
-    lines.push(existing ? 'This will REPLACE the old amounts shown.' : 'Nothing was saved for this day before, so this will be a new entry.');
+    lines.push(existing
+      ? L('This will REPLACE the old amounts shown.', 'పైన చూపిన పాత మొత్తాల స్థానంలో ఇవి సేవ్ అవుతాయి.')
+      : L('Nothing was saved for this day before, so this will be a new entry.', 'ఈ తేదీకి ఇంతకు ముందు ఏమీ సేవ్ కాలేదు, కాబట్టి ఇది కొత్త ఎంట్రీ అవుతుంది.'));
   }
   return lines.join('\n');
 }
 
 /** One line for each worker, for messages too long for Telegram. */
-function describeShort(e: DraftEntry): string {
-  const name = e._label?.replace(/ \(.*/, '') ?? `${e.new_employee?.full_name ?? e._name} (NEW, wage ${rs(e.new_employee?.daily_wage ?? 0)})`;
-  if (e.mode === 'delete') return `DELETE ${name}, ${formatDay(e.entry_date)}`;
-  const money = MONEY.filter((k) => e[k]).map((k) => `${k} ${rs(e[k]!)}`).join(', ');
-  return `${e.mode === 'set' ? 'CHANGE ' : ''}${name}: ${[e._siteLabel ?? e.site_name, money || 'no money'].filter(Boolean).join(', ')}`;
+function describeShort(e: DraftEntry, lang: Lang): string {
+  const L = pick(lang);
+  const name = e._label?.replace(/ \(.*/, '') ?? `${e.new_employee?.full_name ?? e._name} (${L('NEW, wage', 'కొత్త, కూలి')} ${rs(e.new_employee?.daily_wage ?? 0)})`;
+  if (e.mode === 'delete') return `${L('DELETE', 'డిలీట్:')} ${name}, ${dayIn(lang, e.entry_date)}`;
+  const money = MONEY.filter((k) => e[k]).map((k) => `${lang === 'te' ? LABEL.te[k].replace(/ \(.*/, '') : k} ${rs(e[k]!)}`).join(', ');
+  return `${e.mode === 'set' ? L('CHANGE ', 'మార్పు: ') : ''}${name}: ${[e._siteLabel ?? e.site_name, money || L('no money', 'డబ్బు లేదు')].filter(Boolean).join(', ')}`;
 }
 
-const missingOf = (e: DraftEntry, example = ['700', 'electrician', '9876543210']): [string, string][] => {
+const missingOf = (e: DraftEntry, lang: Lang = 'en', example = ['700', 'electrician', '9876543210']): [string, string][] => {
   const n = e.new_employee!;
+  const L = pick(lang);
   return [
-    !n.daily_wage && ['daily wage', example[0]!],
-    !n.trade && ['job', example[1]!],
-    !n.phone && ['phone number', example[2]!],
+    !n.daily_wage && [L('daily wage', 'రోజు కూలి'), example[0]!],
+    !n.trade && [L('job', 'పని'), example[1]!],
+    !n.phone && [L('phone number', 'ఫోన్ నంబర్'), example[2]!],
   ].filter((m): m is [string, string] => Boolean(m));
 };
 const join = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]!);
 
-export function describeDraft(draft: Draft, today: string, existing: (Existing | null)[], note?: string): string {
+/** size: 'short' is one line for each worker, 'end' only what to reply. By default it is short when it has to be. */
+export function describeDraft(draft: Draft, today: string, existing: (Existing | null)[], note?: Bi, lang: Lang = 'en', size?: 'short' | 'end'): string {
+  const L = pick(lang);
   const parts: string[] = [];
-  if (note) parts.push(note);
+  if (note) parts.push(note[lang]);
   const ask = draft.ask;
   if (ask) {
     const e = draft.entries[ask.index]!;
     const all = (('indexes' in ask && ask.indexes) || [ask.index]).map((i) => draft.entries[i]!);
-    const named = join(all.map((a) => a._name));
-    if (draft.entries.length > 1) parts.push(`I read ${draft.entries.length} workers: ${draft.entries.map((d) => d._name).join(', ')}.`);
+    const typed = all.map((a) => a._name);
+    if (draft.entries.length > 1 && size !== 'end') {
+      const names = draft.entries.map((d) => d._name).join(', ');
+      parts.push(L(`I read ${draft.entries.length} workers: ${names}.`, `${draft.entries.length} మంది వర్కర్లు: ${names}.`));
+    }
+    // The Telugu part points at the numbered list in the English part instead of repeating it.
     const list = 'options' in ask ? ask.options.map((o, i) => `${i + 1}. ${o.label}`).join('\n') : '';
-    if (ask.kind === 'worker') parts.push(`Which ${e._name}?\n${list}\n\nReply with the number${e.mode === 'delete' ? '' : ', or NEW if this is a new worker'}.`);
-    else if (ask.kind === 'site') parts.push(`${e._site ? `Which site is "${e._site}"?` : `Which site ${all.length > 1 ? 'are' : 'is'} ${named} working at?`}\n${list}\n0. None of these\n\n${all.length > 1 ? `Reply with one number for all of them. If they are at different sites, send for example:\n${all[0]!._name} 1, ${all[1]!._name} ${ask.options.length > 1 ? 2 : 0}` : 'Reply with the number.'}`);
-    else if (all.length > 1) {
+    if (ask.kind === 'worker') {
+      parts.push(L(
+        `Which ${e._name}?\n${list}\n\nReply with the number${e.mode === 'delete' ? '' : ', or NEW if this is a new worker'}.`,
+        `${e._name} అంటే ఎవరు? పై లిస్ట్‌లోని నంబర్ పంపండి.${e.mode === 'delete' ? '' : ' కొత్త వర్కర్ అయితే "కొత్త" అని పంపండి.'}`
+      ));
+    } else if (ask.kind === 'site') {
+      const example = all.length > 1 ? `${all[0]!._name} 1, ${all[1]!._name} ${ask.options.length > 1 ? 2 : 0}` : '';
+      parts.push(L(
+        `${e._site ? `Which site is "${e._site}"?` : `Which site ${all.length > 1 ? 'are' : 'is'} ${join(typed)} working at?`}\n${list}\n0. None of these\n\n${example ? `Reply with one number for all of them. If they are at different sites, send for example:\n${example}` : 'Reply with the number.'}`,
+        `${e._site ? `"${e._site}" అంటే ఏ సైట్?` : size === 'end' ? 'వీళ్ళు ఏ సైట్‌లో పని చేస్తున్నారు?' : `${typed.join(', ')} ఏ సైట్‌లో పని చేస్తున్నారు?`}\n${example ? `అందరికీ ఒకే సైట్ అయితే పై లిస్ట్‌లోని ఒక నంబర్ పంపండి. వేరు వేరు సైట్లు అయితే ఇలా పంపండి:\n${example}` : 'పై లిస్ట్‌లోని నంబర్ పంపండి.'}\nవాటిలో ఏదీ కాకపోతే 0 పంపండి.`
+      ));
+    } else if (all.length > 1) {
       // Show only what is missing: people send the example back, and a wage in it would replace theirs.
-      parts.push(`${all.length} new workers. Please send, in one message:\n${all.map((a) => `- ${a._name}: ${missingOf(a).map((m) => m[0]).join(', ')}`).join('\n')}\n\nExample:\n${all.slice(0, 2).map((a, i) => `${a._name} ${missingOf(a, i ? ['800', 'mason', '9876543211'] : undefined).map((m) => m[1]).join(' ')}`).join('\n')}`);
+      const missing = all.map((a) => `- ${a._name}: ${missingOf(a, lang).map((m) => m[0]).join(', ')}`).join('\n');
+      const example = all.slice(0, 2).map((a, i) => `${a._name} ${missingOf(a, lang, i ? ['800', 'mason', '9876543211'] : undefined).map((m) => m[1]).join(' ')}`).join('\n');
+      parts.push(L(
+        `${all.length} new workers. Please send, in one message:\n${missing}\n\nExample:\n${example}`,
+        size === 'end' ? `${all.length} మంది కొత్త వర్కర్లు. పైన అడిగిన వివరాలు అన్నీ ఒకే మెసేజ్‌లో, పై ఉదాహరణలా పంపండి.` : `${all.length} మంది కొత్త వర్కర్లు. ఈ వివరాలు ఒకే మెసేజ్‌లో పంపండి:\n${missing}\n\nఉదాహరణ:\n${example}`
+      ));
     } else {
-      const missing = missingOf(e);
-      parts.push(`${e.new_employee!.full_name} is a new worker. Please send the ${missing.map((m) => m[0]).join(', ')}.\nExample: ${missing.map((m) => m[1]).join(', ')}`);
+      const missing = missingOf(e, lang);
+      const asked = missing.map((m) => m[0]).join(', '), example = missing.map((m) => m[1]).join(', ');
+      parts.push(L(
+        `${e.new_employee!.full_name} is a new worker. Please send the ${asked}.\nExample: ${example}`,
+        `${e.new_employee!.full_name} కొత్త వర్కర్. ఈ వివరాలు పంపండి: ${asked}.\nఉదాహరణ: ${example}`
+      ));
     }
     return parts.join('\n\n');
   }
-  const many = draft.entries.length > 1;
+  const count = draft.entries.length;
+  const many = count > 1;
   const end: string[] = [];
   const spent = draft.entries.reduce((sum, e) => sum + (e.mode === 'add' ? (e.transport ?? 0) + (e.food ?? 0) + (e.stay ?? 0) + (e.other ?? 0) : 0), 0);
-  if (many && spent) end.push(`All ${draft.entries.length} together: ${rs(spent)}`);
+  if (many && spent) end.push(L(`All ${count} together: ${rs(spent)}`, `మొత్తం ${count} మందికి కలిపి: ${rs(spent)}`));
   const deletes = draft.entries.filter((e) => e.mode === 'delete').length;
-  end.push(deletes === draft.entries.length
-    ? 'Reply YES to delete, or NO to keep.'
-    : `Reply YES to save${many ? ` all ${draft.entries.length}` : ''}, NO to cancel, or tell me what to change.${many ? ' To leave someone out, send for example: Remove ' + draft.entries[0]!._name : ''}`);
+  const first = draft.entries[0]!._name;
+  end.push(deletes === count
+    ? L('Reply YES to delete, or NO to keep.', 'డిలీట్ చేయాలంటే "అవును" అని, వద్దనుకుంటే "వద్దు" అని పంపండి.')
+    : L(
+      `Reply YES to save${many ? ` all ${count}` : ''}, NO to cancel, or tell me what to change.${many ? ` To leave someone out, send for example: Remove ${first}` : ''}`,
+      `${many ? 'అన్నీ ' : ''}సేవ్ చేయాలంటే "అవును" అని, వద్దనుకుంటే "వద్దు" అని పంపండి. ఏదైనా మార్చాలంటే అది రాసి పంపండి.${many ? ` ఎవరినైనా తీసేయాలంటే ఇలా పంపండి: ${first} తీసేయండి` : ''}`
+    ));
   const number = (text: string, i: number) => (many ? `${i + 1}) ${text}` : text);
-  const full = [...parts, ...draft.entries.map((e, i) => number(describeEntry(e, today, existing[i]), i)), ...end].join('\n\n');
-  if (full.length <= 3800) return full; // Telegram's limit is 4096
-  return [...parts, draft.entries.map((e, i) => number(describeShort(e), i)).join('\n'), ...end].join('\n\n');
+  if (size === 'end') return [...parts, ...end].join('\n\n');
+  if (size !== 'short') {
+    const full = [...parts, ...draft.entries.map((e, i) => number(describeEntry(e, today, existing[i], lang), i)), ...end].join('\n\n');
+    if (full.length <= 3800) return full; // Telegram's limit is 4096
+  }
+  return [...parts, draft.entries.map((e, i) => number(describeShort(e, lang), i)).join('\n'), ...end].join('\n\n');
 }
 
-export const HELP_TEXT = [
-  'Send me the details of one worker, or of many workers in one message, in English or Telugu. For example:',
-  '"Kumar came from Hyderabad, transport 500, food 500, working at Microsoft site for 2 days, staying at office."',
-  '',
-  'For many workers, write each one on a new line.',
-  '',
-  'I will show you what I understood. Reply YES to save it.',
-  '',
-  'You can also say:',
-  '- "Change Kumar food to 300"',
-  '- "Delete Kumar\'s entry for today"',
-  '- "Kumar advance 1000" (cut from wages)',
-  '- "How much did we spend on Kumar this month?"',
-  '- "Send today\'s PDF"',
-].join('\n');
+/** The message people see: English, and under it as much Telugu as fits. */
+export function draftReply(draft: Draft, today: string, existing: (Existing | null)[], note?: Bi): string {
+  const te = (size?: 'short' | 'end') => describeDraft(draft, today, existing, note, 'te', size);
+  return both(describeDraft(draft, today, existing, note), te(), te('short'), te('end'));
+}
+
+export const HELP_TEXT: Bi = {
+  en: [
+    'Send me the details of one worker, or of many workers in one message, in English or Telugu. For example:',
+    '"Kumar came from Hyderabad, transport 500, food 500, working at Microsoft site for 2 days, staying at office."',
+    '',
+    'For many workers, write each one on a new line.',
+    '',
+    'I will show you what I understood. Reply YES to save it.',
+    '',
+    'You can also say:',
+    '- "Change Kumar food to 300"',
+    '- "Delete Kumar\'s entry for today"',
+    '- "Kumar advance 1000" (cut from wages)',
+    '- "How much did we spend on Kumar this month?"',
+    '- "Send today\'s PDF"',
+  ].join('\n'),
+  te: [
+    'ఒక వర్కర్ వివరాలు, లేదా చాలా మంది వర్కర్ల వివరాలు ఒకే మెసేజ్‌లో తెలుగులో కానీ ఇంగ్లీష్‌లో కానీ పంపండి. ఉదాహరణకు:',
+    '"కుమార్ హైదరాబాద్ నుంచి వచ్చాడు, రవాణా 500, భోజనం 500, మైక్రోసాఫ్ట్ సైట్‌లో 2 రోజులు పని, ఆఫీస్‌లో ఉంటాడు."',
+    '',
+    'చాలా మంది ఉంటే, ఒక్కొక్కరి వివరాలు ఒక్కో లైన్‌లో రాయండి.',
+    '',
+    'నాకు అర్థమైనది మీకు చూపిస్తాను. సేవ్ చేయడానికి "అవును" అని పంపండి.',
+    '',
+    'ఇలా కూడా పంపవచ్చు:',
+    '- "కుమార్ భోజనం 300 కి మార్చండి"',
+    '- "కుమార్ ఈరోజు ఎంట్రీ తీసేయండి"',
+    '- "కుమార్ కి అడ్వాన్స్ 1000" (కూలి నుంచి కట్ అవుతుంది)',
+    '- "ఈ నెల కుమార్ మీద ఎంత ఖర్చు అయింది?"',
+    '- "ఈరోజు PDF పంపండి"',
+  ].join('\n'),
+};

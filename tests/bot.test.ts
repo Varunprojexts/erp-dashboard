@@ -1,6 +1,7 @@
 /** Conversation rules of the Telegram bot. Run with `npx tsx tests/bot.test.ts`. */
 import assert from 'node:assert/strict';
-import { describeDraft, parseNewWorkerAnswer, resolveDate, step, type Context, type Draft, type Step } from '../src/lib/bot/conversation';
+import { both, databaseMessageInTelugu, dayIn } from '../src/lib/bot/bilingual';
+import { describeDraft, draftReply, HELP_TEXT, parseNewWorkerAnswer, resolveDate, step, type Context, type Draft, type Step } from '../src/lib/bot/conversation';
 import { parseExtraction, type Extraction } from '../src/lib/bot/extraction';
 import { matchSite, matchWorker } from '../src/lib/bot/match';
 import { pickEntryDate, todayInIndia } from '../src/lib/daily/dates';
@@ -292,6 +293,44 @@ test('Telugu: deleting is read from plain words and still needs a YES', () => {
   const d = draftOf(step('రమేష్ కుమార్ ఎంట్రీ తీసేయండి', who(), null, ctx));
   assert.equal(step('అవును', null, d, ctx).action, 'confirm');
   assert.equal(step('వద్దు', null, d, ctx).action, 'cancel');
+});
+
+test('replies: English first, the same in Telugu under it', () => {
+  const d = draftOf(step('m', x({ date: 'yesterday', workers: [{ name: 'Ramesh Kumar', site: 'microsoft', days: 2, transport: 500, food: 200, advance: 1000 }] }), null, sixSites));
+  const [en, te] = draftReply(d, ctx.today, [null]).split('——————') as [string, string];
+  assert.match(en, /Food: ₹200[\s\S]*Reply YES to save, NO to cancel/);
+  assert.doesNotMatch(en, /[\u0c00-\u0c7f]/);
+  assert.match(te, /27 డిసెంబర్ 2026 \(నిన్న\)[\s\S]*Microsoft[\s\S]*2 రోజులు[\s\S]*రవాణా: ₹500\nభోజనం: ₹200\nఅడ్వాన్స్[^\n]*₹1,000\nమొత్తం: ₹700[\s\S]*"అవును"[\s\S]*"వద్దు"/);
+  // Every answer the Telugu text asks for is one the bot understands.
+  assert.equal(step('"అవును"', null, d, ctx).action, 'confirm');
+  assert.equal(step('"వద్దు"', null, d, ctx).action, 'cancel');
+  assert.equal(step('సహాయం', null, null, ctx).action, 'help');
+  assert.match(HELP_TEXT.te, /"అవును"/);
+});
+
+test('replies: questions in Telugu', () => {
+  let d = draftOf(step('m', x({ workers: [{ name: 'Kumar', food: 100 }] }), null, ctx));
+  assert.match(describeDraft(d, ctx.today, [null], undefined, 'te'), /Kumar అంటే ఎవరు\?[\s\S]*"కొత్త"/);
+  assert.equal(draftOf(step('"కొత్త"', null, d, ctx)).ask?.kind, 'new_worker');
+  d = draftOf(step('m', x({ workers: [{ name: 'Arun', food: 100 }, { name: 'Bala', food: 100 }] }), null, sixSites));
+  assert.match(describeDraft(d, ctx.today, [], undefined, 'te'), /2 మంది కొత్త వర్కర్లు[\s\S]*- Arun: రోజు కూలి, పని, ఫోన్ నంబర్[\s\S]*Arun 700 electrician/);
+  const del = draftOf(step('రమేష్ కుమార్ ఎంట్రీ తీసేయండి', x({ intent: 'delete', workers: [{ name: 'Ramesh Kumar' }] }), null, ctx));
+  assert.match(draftReply(del, ctx.today, [{ expense: 700, advance: 0, transport: 500, food: 200, stay: 0, other: 0 }]), /ఎంట్రీ మొత్తం డిలీట్ అవుతుంది/);
+});
+
+test('replies: never too long for Telegram, and the English is never cut', () => {
+  for (const n of [1, 5, 9, 12, 20, 30]) for (const isNew of [true, false]) {
+    const workers = Array.from({ length: n }, (_, i) => ({ name: `Worker Number${i}`, ...(isNew ? { is_new: true, daily_wage: 700, job: 'Helper' } : {}), site: 'microsoft', transport: 500, food: 200, stay: 300, coming_from: 'Hyderabad' }));
+    const d = draftOf(step('m', x({ workers }), null, ctx));
+    const text = draftReply(d, ctx.today, []);
+    assert.ok(text.length <= 4000, `${n}: ${text.length}`);
+    assert.ok(text.startsWith(describeDraft(d, ctx.today, [])), 'whole English part');
+    assert.match(text, isNew ? /"అవును"/ : /కొత్త వర్కర్/, `${n} has Telugu`);
+  }
+  assert.equal(both('a'.repeat(3999), 'తెలుగు'), 'a'.repeat(3999));
+  assert.equal(dayIn('te', '2026-01-05'), '5 జనవరి 2026');
+  assert.match(databaseMessageInTelugu('Wages for Ravi for this day are already locked in payroll, so this entry cannot be deleted.'), /^Ravi: .*కుదరదు/);
+  assert.match(databaseMessageInTelugu('Something new'), /ఇంగ్లీష్‌లో/);
 });
 
 test('bad AI output is contained', () => {

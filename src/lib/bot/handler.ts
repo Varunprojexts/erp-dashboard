@@ -2,9 +2,10 @@ import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { DailyEntryRow, Json } from '@/lib/types/database';
 import { formatINR } from '@/lib/calculations/currency';
-import { formatDay, shiftDate, todayInIndia } from '@/lib/daily/dates';
+import { shiftDate, todayInIndia } from '@/lib/daily/dates';
 import { listDailyEntries, sumDays } from '@/lib/daily/queries';
-import { describeDraft, HELP_TEXT, resolveDate, resolveDraft, step, type Context, type Draft, type DraftEntry, type Existing } from './conversation';
+import { both, databaseMessageInTelugu, dayIn, joinBi, type Bi, type Lang } from './bilingual';
+import { draftReply, HELP_TEXT, noWorker, resolveDate, resolveDraft, step, type Context, type Draft, type DraftEntry, type Existing } from './conversation';
 import type { Extraction } from './extraction';
 import { matchWorker } from './match';
 
@@ -14,7 +15,9 @@ export interface BotReply { reply: string; send_pdf: boolean; pdf_date: string |
 export interface BotMessage { chatId: string; senderName: string; messageId: string; text: string; extraction: Extraction | null }
 
 const DRAFT_HOURS = 12;
-const say = (reply: string): BotReply => ({ reply: reply.slice(0, 4000), send_pdf: false, pdf_date: null }); // Telegram's limit is 4096
+const say = (reply: string): BotReply => ({ reply, send_pdf: false, pdf_date: null });
+const biReply = (b: Bi) => both(b.en, b.te);
+const sayBi = (en: string, te: string) => say(both(en, te));
 const rs = (n: number) => formatINR(n, { decimals: Number.isInteger(n) ? 0 : 2 });
 
 /** This installation serves one company; the bot writes to that one. */
@@ -67,13 +70,22 @@ const nameOf = (e: DraftEntry) => e._label?.replace(/ \(.*/, '') ?? e.new_employ
 
 async function answerQuestion(admin: Admin, org: string, ctx: Context, name: string | null, period: Extraction['question_period']): Promise<string> {
   const from = { today: ctx.today, yesterday: shiftDate(ctx.today, -1), week: shiftDate(ctx.today, -6), month: `${ctx.today.slice(0, 7)}-01`, all: null }[period];
-  const label = { today: 'today', yesterday: 'yesterday', week: 'in the last 7 days', month: 'this month', all: 'in total' }[period];
-  let who = 'all workers';
+  const label: Bi = {
+    today: { en: 'today', te: 'ఈరోజు' },
+    yesterday: { en: 'yesterday', te: 'నిన్న' },
+    week: { en: 'in the last 7 days', te: 'గత 7 రోజుల్లో' },
+    month: { en: 'this month', te: 'ఈ నెలలో' },
+    all: { en: 'in total', te: 'ఇప్పటివరకు' },
+  }[period];
+  let who: string | null = null;
   let query = admin.from('v_daily_entries').select('*').eq('organization_id', org);
   if (name) {
     const m = matchWorker(name, ctx.workers);
-    if (m.kind === 'none') return `I cannot find a worker called ${name}.`;
-    if (m.kind === 'ask') return `Which ${name}? Please ask again with the full name:\n${m.items.map((w) => `- ${w.name} (${w.code})`).join('\n')}`;
+    if (m.kind === 'none') return biReply(noWorker([name]));
+    if (m.kind === 'ask') return both(
+      `Which ${name}? Please ask again with the full name:\n${m.items.map((w) => `- ${w.name} (${w.code})`).join('\n')}`,
+      `${name} అంటే ఎవరు? పై లిస్ట్‌లోని పూర్తి పేరుతో మళ్ళీ అడగండి.`
+    );
     who = m.item.name;
     query = query.eq('employee_id', m.item.id);
   }
@@ -82,16 +94,23 @@ async function answerQuestion(admin: Admin, org: string, ctx: Context, name: str
   const { data, error } = await query.order('entry_date', { ascending: false }).limit(1000);
   if (error) throw error;
   const rows = (data ?? []) as DailyEntryRow[];
-  if (!rows.length) return `Nothing is saved for ${who} ${label}.`;
+  if (!rows.length) return both(`Nothing is saved for ${who ?? 'all workers'} ${label.en}.`, `${who ? `${who}: ` : ''}${label.te} ఏమీ సేవ్ కాలేదు.`);
   const t = sumDays(rows);
-  const lines = [`${who}, ${label}: ${rs(t.expense)}`, `Transport ${rs(t.transport)}, food ${rs(t.food)}, stay ${rs(t.stay)}, other ${rs(t.other)}`];
-  if (t.advance) lines.push(`Advances: ${rs(t.advance)}`);
-  if (name) {
-    lines.push('', ...rows.slice(0, 7).map((r) => `${formatDay(r.entry_date)}: ${r.site ?? 'no site'}, ${rs(Number(r.total_expense))}`));
-    if (rows.length > 7) lines.push(`...and ${rows.length - 7} more days`);
-  }
-  if (rows.length === 1000) lines.push('(Only the latest 1,000 entries are counted. Please check the dashboard for the full total.)');
-  return lines.join('\n');
+  const text = (lang: Lang) => {
+    const L = (en: string, te: string) => (lang === 'te' ? te : en);
+    const lines = [
+      `${who ?? L('all workers', 'అందరు వర్కర్లు')}, ${label[lang]}: ${rs(t.expense)}`,
+      L(`Transport ${rs(t.transport)}, food ${rs(t.food)}, stay ${rs(t.stay)}, other ${rs(t.other)}`, `రవాణా ${rs(t.transport)}, భోజనం ${rs(t.food)}, బస ${rs(t.stay)}, ఇతర ఖర్చు ${rs(t.other)}`),
+    ];
+    if (t.advance) lines.push(`${L('Advances', 'అడ్వాన్స్‌లు')}: ${rs(t.advance)}`);
+    if (name) {
+      lines.push('', ...rows.slice(0, 7).map((r) => `${dayIn(lang, r.entry_date)}: ${r.site ?? L('no site', 'సైట్ లేదు')}, ${rs(Number(r.total_expense))}`));
+      if (rows.length > 7) lines.push(L(`...and ${rows.length - 7} more days`, `...ఇంకా ${rows.length - 7} రోజులు`));
+    }
+    if (rows.length === 1000) lines.push(L('(Only the latest 1,000 entries are counted. Please check the dashboard for the full total.)', '(చివరి 1,000 ఎంట్రీలు మాత్రమే లెక్కించాను. పూర్తి మొత్తం డాష్‌బోర్డ్‌లో చూడండి.)'));
+    return lines.join('\n');
+  };
+  return both(text('en'), text('te'));
 }
 
 async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotReply> {
@@ -116,35 +135,45 @@ async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotR
 
   switch (result.action) {
     case 'say':
-      return say(result.text);
+      return say(biReply(result.text));
     case 'help':
-      return say(HELP_TEXT);
+      return say(biReply(HELP_TEXT));
     case 'unclear':
-      return say(expired
-        ? 'Your earlier message was not confirmed in time, so it was not saved. Please send the details again.'
-        : 'Sorry, I did not understand. Please send the worker\'s name and details, or type HELP to see an example.');
+      return expired
+        ? sayBi('Your earlier message was not confirmed in time, so it was not saved. Please send the details again.', 'మీ ముందు మెసేజ్‌కి సమయానికి "అవును" రాలేదు, కాబట్టి అది సేవ్ కాలేదు. వివరాలు మళ్ళీ పంపండి.')
+        : sayBi('Sorry, I did not understand. Please send the worker\'s name and details, or type HELP to see an example.', 'క్షమించండి, అర్థం కాలేదు. వర్కర్ పేరు, వివరాలు పంపండి. ఉదాహరణ చూడాలంటే "సహాయం" అని పంపండి.');
     case 'cancel':
       if (stored) await close(stored.id);
-      return say(stored ? 'Cancelled. Nothing was saved.' : 'There is nothing to cancel.');
+      return stored ? sayBi('Cancelled. Nothing was saved.', 'రద్దు చేశాను. ఏమీ సేవ్ కాలేదు.') : sayBi('There is nothing to cancel.', 'రద్దు చేయడానికి ఏమీ లేదు.');
     case 'question':
       return say(await answerQuestion(admin, org, ctx, result.worker, result.period));
     case 'report':
-      return { reply: `Here is the report for ${formatDay(result.date)}.`, send_pdf: true, pdf_date: result.date };
+      return { reply: both(`Here is the report for ${dayIn('en', result.date)}.`, `${dayIn('te', result.date)} రిపోర్ట్ ఇదిగో.`), send_pdf: true, pdf_date: result.date };
     case 'confirm': {
       const draft = stored!.payload as unknown as Draft;
       const { data: count, error: saveError } = await admin.rpc('fn_confirm_bot_draft', { p_draft_id: stored!.id, p_sender_name: msg.senderName });
       if (saveError) {
         // Raised by our own checks (P0001), so the text is meant for people. Everything was rolled back.
-        if (saveError.code === 'P0001') return say(`Not saved: ${saveError.message}\n\nTell me what to change, or reply NO to cancel.`);
+        if (saveError.code === 'P0001') return sayBi(
+          `Not saved: ${saveError.message}\n\nTell me what to change, or reply NO to cancel.`,
+          `సేవ్ కాలేదు: ${databaseMessageInTelugu(saveError.message)}\n\nఏం మార్చాలో పంపండి, వద్దనుకుంటే "వద్దు" అని పంపండి.`
+        );
         throw saveError;
       }
-      if (!count) return say('This was already saved.');
+      if (!count) return sayBi('This was already saved.', 'ఇది ఇప్పటికే సేవ్ అయింది.');
       const saved = draft.entries.filter((e) => e.mode !== 'delete').map(nameOf);
       const deleted = draft.entries.filter((e) => e.mode === 'delete').map(nameOf);
-      const done = [saved.length && `Saved${saved.length > 1 ? ` ${saved.length} workers` : ''}: ${saved.join(', ')}.`, deleted.length && `Deleted: ${deleted.join(', ')}.`].filter(Boolean).join('\n');
-      const day = await listDailyEntries(admin, org, draft.entries[0]!.entry_date);
+      const done = joinBi([
+        saved.length > 0 && { en: `Saved${saved.length > 1 ? ` ${saved.length} workers` : ''}: ${saved.join(', ')}.`, te: `సేవ్ అయింది${saved.length > 1 ? ` (${saved.length} మంది)` : ''}: ${saved.join(', ')}.` },
+        deleted.length > 0 && { en: `Deleted: ${deleted.join(', ')}.`, te: `డిలీట్ అయింది: ${deleted.join(', ')}.` },
+      ])!;
+      const date = draft.entries[0]!.entry_date;
+      const day = await listDailyEntries(admin, org, date);
       const t = sumDays(day);
-      return say(`${done}\n\n${formatDay(draft.entries[0]!.entry_date)} so far: ${t.workers} worker${t.workers === 1 ? '' : 's'}, ${rs(t.expense)} spent.`);
+      return sayBi(
+        `${done.en}\n\n${dayIn('en', date)} so far: ${t.workers} worker${t.workers === 1 ? '' : 's'}, ${rs(t.expense)} spent.`,
+        `${done.te}\n\n${dayIn('te', date)} ఇప్పటివరకు: వర్కర్లు ${t.workers}, ఖర్చు ${rs(t.expense)}.`
+      );
     }
     case 'draft': {
       let { draft, note } = result;
@@ -152,11 +181,14 @@ async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotR
       // Nothing to delete for that day: say so instead of asking for a YES.
       const empty = draft.entries.filter((e, i) => e.mode === 'delete' && e.employee_id && !existing[i]);
       if (empty.length) {
-        note = [note, ...empty.map((e) => `Nothing is saved for ${nameOf(e)} on ${formatDay(e.entry_date)}, so there is nothing to delete.`)].filter(Boolean).join('\n');
+        note = joinBi([note, ...empty.map((e) => ({
+          en: `Nothing is saved for ${nameOf(e)} on ${dayIn('en', e.entry_date)}, so there is nothing to delete.`,
+          te: `${nameOf(e)} కి ${dayIn('te', e.entry_date)} న ఏమీ సేవ్ కాలేదు, కాబట్టి డిలీట్ చేయడానికి ఏమీ లేదు.`,
+        }))])!;
         draft = resolveDraft({ entries: draft.entries.filter((e) => !empty.includes(e)), ask: null }, ctx);
         if (!draft.entries.length) {
           if (stored) await close(stored.id);
-          return say(note);
+          return say(biReply(note));
         }
         existing = await loadExisting(admin, draft);
       }
@@ -165,7 +197,7 @@ async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotR
         ? await admin.from('bot_drafts').update({ payload, updated_at: new Date().toISOString() }).eq('id', stored.id).eq('status', 'pending')
         : await admin.from('bot_drafts').insert({ organization_id: org, chat_id: msg.chatId, payload });
       if (saved.error) throw saved.error;
-      return say(describeDraft(draft, ctx.today, existing, note));
+      return say(draftReply(draft, ctx.today, existing, note));
     }
   }
 }
@@ -184,7 +216,10 @@ export async function handleBotMessage(msg: BotMessage): Promise<BotReply> {
         if (added.error && added.error.code !== '23505') throw added.error;
       }
     }
-    return say(`This bot is private. To use it, ask the dashboard admin to switch you on in Settings > Telegram bot. Your code is ${msg.chatId}.`);
+    return sayBi(
+      `This bot is private. To use it, ask the dashboard admin to switch you on in Settings > Telegram bot. Your code is ${msg.chatId}.`,
+      `ఈ బాట్ ప్రైవేట్. వాడాలంటే, డాష్‌బోర్డ్ అడ్మిన్‌ని Settings > Telegram bot లో మిమ్మల్ని ఆన్ చేయమని అడగండి. మీ కోడ్ ${msg.chatId}.`
+    );
   }
 
   // Claim the message first: Make.com may retry, and a retry must never act twice.
@@ -192,7 +227,7 @@ export async function handleBotMessage(msg: BotMessage): Promise<BotReply> {
   if (claimed.error) {
     if (claimed.error.code !== '23505') throw claimed.error;
     const { data: earlier } = await admin.from('bot_messages').select('reply').eq('chat_id', msg.chatId).eq('message_id', msg.messageId).single();
-    return ((earlier as { reply: Json } | null)?.reply as unknown as BotReply) ?? say('I am still working on your last message. Please wait a moment.');
+    return ((earlier as { reply: Json } | null)?.reply as unknown as BotReply) ?? sayBi('I am still working on your last message. Please wait a moment.', 'మీ చివరి మెసేజ్ మీద ఇంకా పని చేస్తున్నాను. కొంచెం ఆగండి.');
   }
 
   let reply: BotReply;
@@ -200,7 +235,7 @@ export async function handleBotMessage(msg: BotMessage): Promise<BotReply> {
     reply = await respond(admin, org, { ...msg, senderName: (sender as { display_name: string }).display_name });
   } catch (error) {
     console.error('bot message failed', error);
-    reply = say('Something went wrong, so I cannot be sure this was saved. Please check the dashboard, or try again in a few minutes.');
+    reply = sayBi('Something went wrong, so I cannot be sure this was saved. Please check the dashboard, or try again in a few minutes.', 'ఏదో సమస్య వచ్చింది, కాబట్టి ఇది సేవ్ అయిందో లేదో ఖచ్చితంగా చెప్పలేను. డాష్‌బోర్డ్‌లో చూడండి, లేదా కొన్ని నిమిషాల తర్వాత మళ్ళీ ప్రయత్నించండి.');
   }
   await admin.from('bot_messages').update({ reply: reply as unknown as Json }).eq('chat_id', msg.chatId).eq('message_id', msg.messageId);
   return reply;

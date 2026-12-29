@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { rejectUnlessBot } from '@/lib/bot/auth';
+import { both } from '@/lib/bot/bilingual';
 import { parseExtraction } from '@/lib/bot/extraction';
 import { handleBotMessage } from '@/lib/bot/handler';
 
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
 
   const reply = text
     ? await handleBotMessage({ chatId, messageId, text, senderName: field('sender_name', 80) || 'Telegram user', extraction: parseExtraction(body.extracted) })
-    : { reply: 'Please type the details as text. I cannot read photos or voice messages yet.', send_pdf: false, pdf_date: null };
+    : { reply: both('Please type the details as text. I cannot read photos or voice messages yet.', 'దయచేసి వివరాలు టైప్ చేసి పంపండి. ఫోటోలు, వాయిస్ మెసేజ్‌లు నేను ఇంకా చదవలేను.'), send_pdf: false, pdf_date: null };
 
   return NextResponse.json({
     ok: true,

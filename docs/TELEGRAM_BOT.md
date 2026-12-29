@@ -91,7 +91,8 @@ Messages can be in Telugu, in Telugu typed with English letters, or mixed with
 English. The AI step turns the details into English, so the dashboard and the
 PDF stay in English. The dashboard itself reads the Telugu words that save,
 cancel or delete (`src/lib/bot/telugu.ts`): అవును / avunu saves, వద్దు / vaddu
-cancels. Replies are in English.
+cancels. Every reply is in English with the same in Telugu under it; for very
+long lists the Telugu part is shorter (`src/lib/bot/bilingual.ts`).
 
 ## Changing and deleting
 
