@@ -22,6 +22,12 @@ export function formatDay(date: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${date}T00:00:00Z`));
 }
 
+/** First days of this month and the ones before it, oldest first. */
+export function lastMonths(today: string, count: number): string[] {
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - count + i, 1)).toISOString().slice(0, 10));
+}
+
 /** The requested date if it is a real one that is not in the future, otherwise today. */
 export function pickEntryDate(value: unknown, today: string = todayInIndia()): string {
   return isIsoDate(value) && value <= today ? value : today;

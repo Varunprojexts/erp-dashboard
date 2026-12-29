@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Currency } from '@/components/currency';
 import { formatINR, formatIndianNumber, formatPercent } from '@/lib/calculations/currency';
 import { getCurrentProfile } from '@/lib/auth/get-profile';
-import { getCompanyOverview, getDailySpending, getProjectStatusCounts, getReceivablesAging, getTopReceivables } from './queries';
+import { getCompanyOverview, getDailySpending, getMonthlySpending, getProjectStatusCounts, getReceivablesAging, getTopReceivables } from './queries';
 import { SpendingPanel } from './spending-panel';
 import { SpendingCards, type SpendingCard } from './spending-cards';
 import { formatDay, shiftDate, todayInIndia } from '@/lib/daily/dates';
@@ -25,12 +25,14 @@ import { ProjectStatusChart, ReceivablesAgingChart, WorkersTodayChart } from '@/
 export default async function OverviewPage() {
   const { profile } = await getCurrentProfile();
   const today = todayInIndia();
-  const [overview, statusCounts, aging, topReceivables, { days, entries }] = await Promise.all([
+  const daily = getDailySpending(profile.organization_id, today);
+  const [overview, statusCounts, aging, topReceivables, { days, entries }, months] = await Promise.all([
     getCompanyOverview(profile.organization_id),
     getProjectStatusCounts(profile.organization_id),
     getReceivablesAging(profile.organization_id),
     getTopReceivables(profile.organization_id),
-    getDailySpending(profile.organization_id, today),
+    daily,
+    daily.then((d) => getMonthlySpending(profile.organization_id, today, d.entries, d.days[0]!.date)),
   ]);
 
   const o = overview ?? {
@@ -72,6 +74,7 @@ export default async function OverviewPage() {
       <h1 className="sr-only">Overview</h1>
       <SpendingPanel
         days={days}
+        months={months}
         welcome={
           <Card className="ember-soft relative flex min-h-80 flex-col justify-between overflow-hidden text-white">
             <span className="orb -bottom-10 -right-12 h-48 w-48" aria-hidden />

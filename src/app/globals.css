@@ -35,6 +35,7 @@
     --chart: 22 88% 56%;
     --chart-line: 26 96% 70%;
     --chart-good: 146 62% 55%;
+    --chart-alt: 210 75% 60%;
     --radius: 1.125rem;
   }
 
@@ -68,6 +69,7 @@
     --chart: 22 88% 52%;
     --chart-line: 18 86% 42%;
     --chart-good: 148 60% 36%;
+    --chart-alt: 212 70% 45%;
   }
 
   * {

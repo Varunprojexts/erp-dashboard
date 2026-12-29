@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
-import { Area, Bar, BarChart, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatINR } from '@/lib/calculations/currency';
 import { statusLabel } from '@/components/status-badge';
 import { cn } from '@/lib/utils';
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 // Colours come from globals.css, so every chart follows the light and dark modes.
 const ORANGE = 'hsl(var(--chart))';
 const LINE = 'hsl(var(--chart-line))';
+const BLUE = 'hsl(var(--chart-alt))';
 const GREEN = 'hsl(var(--chart-good))';
 const INK = 'hsl(var(--foreground))';
 const QUIET = 'hsl(var(--muted-foreground))';
@@ -85,6 +86,45 @@ export function SpendingChart({ days }: { days: SpendDay[] }) {
         {days.map((d) => <span key={d.date} className={cn('h-1.5 flex-1 rounded-full', d.workers ? 'bg-[hsl(var(--chart-good))]' : 'bg-tint/10')} />)}
       </div>
     </div>
+  );
+}
+
+export interface SpendMonth { date: string; label: string; name: string; salary: number; daily: number; total: number }
+
+function MonthBubble({ active, payload }: { active?: boolean; payload?: { payload: SpendMonth }[] }) {
+  const m = payload?.[0]?.payload;
+  if (!active || !m) return null;
+  return (
+    <div className="min-w-44 rounded-xl border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-lg">
+      <p className="mb-1 text-muted-foreground">{m.name}</p>
+      {([['Salaries', m.salary, ORANGE], ['Daily spending', m.daily, BLUE]] as const).map(([name, value, color]) => (
+        <p key={name} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} />{name}<span className="ml-auto pl-4 font-medium">{rupees(value)}</span></p>
+      ))}
+      <p className="mt-1 flex justify-between border-t pt-1"><span>Total</span><span className="font-medium">{rupees(m.total)}</span></p>
+    </div>
+  );
+}
+
+/** One bar a month: salaries with that month's daily spending on top, and the total above the bar. */
+export function MonthsChart({ months }: { months: SpendMonth[] }) {
+  if (!months.some((m) => m.total > 0)) return <Empty>No salaries or daily spending in these months yet.</Empty>;
+  const label = (p: unknown) => {
+    const { x = 0, y = 0, width = 0, value = 0 } = p as { x?: number; y?: number; width?: number; value?: number };
+    return value > 0 ? <text x={Number(x) + Number(width) / 2} y={Number(y) - 9} textAnchor="middle" fontSize={13} fontWeight={500} fill={INK}>{value >= 100_000 ? `₹${compact(value)}` : rupees(value)}</text> : <g />;
+  };
+  return (
+    <ResponsiveContainer width="100%" height={279}>
+      <ComposedChart data={months} margin={{ top: 30, right: 0, left: 0, bottom: 0 }} barCategoryGap="22%">
+        <CartesianGrid stroke="hsl(var(--tint) / 0.08)" vertical={false} />
+        <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} interval={0} height={26} />
+        <YAxis orientation="right" tick={TICK} tickLine={false} axisLine={false} width={50} tickCount={5} tickFormatter={(n: number) => `₹${compact(n)}`} />
+        <Tooltip content={<MonthBubble />} cursor={{ fill: 'hsl(var(--tint) / 0.06)' }} />
+        <Bar dataKey="salary" stackId="m" fill={ORANGE} stroke="hsl(var(--card))" strokeWidth={1} maxBarSize={72} isAnimationActive={false} />
+        <Bar dataKey="daily" stackId="m" fill={BLUE} stroke="hsl(var(--card))" strokeWidth={1} maxBarSize={72} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+        {/* Draws only the totals, at the top of each bar. */}
+        <Line dataKey="total" stroke="none" dot={false} activeDot={false} isAnimationActive={false} label={label} />
+      </ComposedChart>
+    </ResponsiveContainer>
   );
 }
 

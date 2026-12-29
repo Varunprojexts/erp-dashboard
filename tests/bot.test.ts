@@ -4,7 +4,7 @@ import { both, databaseMessageInTelugu, dayIn } from '../src/lib/bot/bilingual';
 import { describeDraft, draftReply, HELP_TEXT, parseNewWorkerAnswer, resolveDate, step, type Context, type Draft, type Step } from '../src/lib/bot/conversation';
 import { parseExtraction, type Extraction } from '../src/lib/bot/extraction';
 import { matchSite, matchWorker } from '../src/lib/bot/match';
-import { pickEntryDate, todayInIndia } from '../src/lib/daily/dates';
+import { lastMonths, pickEntryDate, todayInIndia } from '../src/lib/daily/dates';
 
 let passed = 0;
 function test(name: string, fn: () => void) { fn(); passed++; console.log(`ok  ${name}`); }
@@ -236,6 +236,7 @@ test('dates', () => {
   assert.equal(resolveDate('2026-02-31', ctx.today).date, ctx.today);
   assert.equal(todayInIndia(new Date('2026-12-27T19:00:00Z')), '2026-12-28', '00:30 IST is already the next day');
   assert.equal(pickEntryDate('2027-01-01', ctx.today), ctx.today);
+  assert.deepEqual(lastMonths('2027-02-28', 4), ['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01']);
 });
 
 test('wage answers in different shapes', () => {
