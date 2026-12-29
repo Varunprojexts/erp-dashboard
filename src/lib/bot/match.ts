@@ -2,7 +2,13 @@ export interface Named { id: string; name: string }
 export type Match<T> = { kind: 'one'; item: T } | { kind: 'ask'; items: T[] } | { kind: 'none' };
 
 export function normalize(s: string): string {
-  return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  // \p{M} keeps the vowel signs of Indian scripts, which are part of the word.
+  return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200d]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+}
+
+/** The same for spellings that sound the same: Lakshmi/Laxmi, Sreenu/Srinu, Prasad/Prasadh. */
+export function sound(s: string): string {
+  return normalize(s).replace(/x/g, 'ks').replace(/ph/g, 'f').replace(/([stdbgk])h/g, '$1').replace(/w/g, 'v').replace(/ee|y/g, 'i').replace(/oo/g, 'u').replace(/(.)\1+/g, '$1');
 }
 
 function distance(a: string, b: string): number {
@@ -35,7 +41,7 @@ export function matchWorker<T extends Named>(query: string, workers: T[]): Match
   const starts = list.filter((x) => x.n.startsWith(`${q} `));
   const related = list.filter((x) => {
     const n = x.n.split(' ');
-    return words.every((w) => n.some((p) => p === w || similar(p, w))) || (words.length > n.length && n.every((p) => words.includes(p)));
+    return words.every((w) => n.some((p) => p === w || similar(p, w) || sound(p) === sound(w))) || (words.length > n.length && n.every((p) => words.includes(p)));
   });
   if (starts.length === 1 && related.length === 1) return { kind: 'one', item: starts[0]!.w };
   return related.length ? { kind: 'ask', items: related.slice(0, 8).map((x) => x.w) } : { kind: 'none' };

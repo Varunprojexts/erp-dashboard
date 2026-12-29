@@ -1,7 +1,8 @@
 import { formatINR } from '@/lib/calculations/currency';
 import { formatDay, isIsoDate, shiftDate } from '@/lib/daily/dates';
 import { MAX_WORKERS, type ExtractedWorker, type Extraction } from './extraction';
-import { matchSite, matchWorker, normalize, type Named } from './match';
+import { matchSite, matchWorker, normalize, sound, type Named } from './match';
+import { hasTelugu, isNewWord, plainDigits, saysEveryone, TELUGU_HELP, TELUGU_NO, TELUGU_YES, teluguDelete, withoutEveryone } from './telugu';
 
 /**
  * The bot's conversation rules, with no database or network access so they can
@@ -60,8 +61,8 @@ export type Step =
   | { action: 'help' }
   | { action: 'unclear' };
 
-const YES = /^(yes|y|yeah|yep|ok|okay|k|save|save it|correct|confirm|confirmed|done|haan|ha|avunu|sare|👍|✅)$/;
-const NO = /^(no|n|cancel|stop|clear|delete|dont save|do not save|vaddu|nahi)$/;
+const YES = /^(yes|y|yeah|yep|ok|okay|k|save|save it|correct|confirm|confirmed|done|haan|ha|👍|✅)$/;
+const NO = /^(no|n|cancel|stop|clear|delete|dont save|do not save|nahi)$/;
 const HELP = /^(help|start|hi|hello|hey|namaste|menu)$/;
 const REPORT = /^(?:please )?(?:send |give |show )?(?:me )?(?:the )?(today|yesterday)?(?: ?s)? ?(?:the )?(?:daily )?(?:pdf|report)$/;
 const MONEY = ['transport', 'food', 'stay', 'other', 'advance'] as const;
@@ -86,7 +87,7 @@ export function parseNewWorkerAnswer(text: string): { wage?: number; phone?: str
   rest = rest.replace(/[\d,.;:/₹+-]+/g, ' ');
   const trade = normalize(rest)
     .split(' ')
-    .filter((w) => w && !/^(rs|rupees?|inr|per|day|daily|wages?|salary|phone|mobile|number|no|is|his|her|he|she|a|an|the|and|job|work|works|as|for|trade|only|name|skip|none|not|dont|know|have|yes|ok)$/.test(w))
+    .filter((w) => w && !hasTelugu(w) && !/^(rs|rupees?|inr|per|day|daily|wages?|salary|phone|mobile|number|no|is|his|her|he|she|a|an|the|and|job|work|works|as|for|trade|only|name|skip|none|not|dont|know|have|yes|ok)$/.test(w))
     .slice(0, 4)
     .join(' ');
   const amount = wage ? Number(wage[0]) : undefined;
@@ -217,12 +218,13 @@ function answer(draft: Draft, ask: Ask, text: string, x: Extraction | null): boo
   if (!e) return false;
   const t = normalize(text);
   if (ask.kind === 'worker') {
-    if (/\bnew\b/.test(t) && t.length < 40 && e.mode !== 'delete') {
+    if (isNewWord(text) && t.length < 40 && e.mode !== 'delete') {
       e._wantsNew = true;
       e.new_employee = { full_name: e._name };
       return true;
     }
-    const id = pickOption(text, ask.options);
+    const read = hasTelugu(text) && x?.workers.length === 1 ? x.workers[0]!.name : null;
+    const id = pickOption(text, ask.options) ?? (read ? pickOption(read, ask.options) : null);
     if (!id) return false;
     e.employee_id = id;
     e._label = ask.options.find((o) => o.id === id)!.label;
@@ -239,8 +241,10 @@ function answer(draft: Draft, ask: Ask, text: string, x: Extraction | null): boo
       entry._siteDone = true;
       return true;
     };
-    const said = all.length > 1 ? t.replace(/\b(for |at )?(all|everyone|everybody|both)( of them)?\b/g, ' ').trim() || t : text;
+    const said = all.length > 1 ? withoutEveryone(t).replace(/\b(for |at )?(all|everyone|everybody|both)( of them)?\b/g, ' ').trim() || t : text;
     if (all.filter((entry) => choose(entry, said)).length) return true;
+    const read = hasTelugu(text) && x?.workers.length === 1 && !x.workers[0]!.name ? x.workers[0]!.site : null;
+    if (read && all.filter((entry) => choose(entry, read)).length) return true;
     // "Kumar 1, Ravi 2": all or nothing, so a half-understood answer goes to the AI's reading instead.
     const parts = all.length > 1 ? splitByName(text, all) : [];
     const known = (part: string) => /^(0|none)$/.test(normalize(part)) || pickOption(part, ask.options) !== null;
@@ -260,8 +264,9 @@ function answer(draft: Draft, ask: Ask, text: string, x: Extraction | null): boo
     const parts = splitByName(text, all);
     if (parts.length) return parts.filter((p) => give(p.e, parseNewWorkerAnswer(p.part))).length > 0;
     if (x?.workers.some((w) => w.name)) return false;
-    if (/\b(all|everyone|everybody|each|both)\b/.test(t)) {
-      const same = parseNewWorkerAnswer(text.replace(/\b(all|everyone|everybody|each|both|of|them|are|same)\b/gi, ' '));
+    if (/\b(all|everyone|everybody|each|both)\b/.test(t) || saysEveryone(text)) {
+      const same = parseNewWorkerAnswer(withoutEveryone(text).replace(/\b(all|everyone|everybody|each|both|of|them|are|same)\b/gi, ' '));
+      if (hasTelugu(text) && x?.workers.length === 1 && x.workers[0]!.job) same.trade = x.workers[0]!.job;
       delete same.phone;
       return all.filter((entry) => give(entry, same)).length > 0;
     }
@@ -271,7 +276,7 @@ function answer(draft: Draft, ask: Ask, text: string, x: Extraction | null): boo
   }
 
   const w = x?.workers.length === 1 ? x.workers[0]! : null;
-  if (w?.name && normalize(w.name) !== normalize(e._name)) return false; // they moved on to somebody else
+  if (w?.name && sound(w.name) !== sound(e._name)) return false; // they moved on to somebody else
   const guess = parseNewWorkerAnswer(text.replace(new RegExp(`\\b${escapeRegExp(e._name)}\\b`, 'gi'), ' '));
   if (w?.address) e.address = w.address;
   return give(e, { wage: w?.daily_wage ?? guess.wage, trade: w?.job ?? guess.trade, phone: w?.phone ?? guess.phone });
@@ -283,6 +288,17 @@ function answer(draft: Draft, ask: Ask, text: string, x: Extraction | null): boo
  * null: not a request to delete an entry ("remove food for Kumar" is a correction).
  */
 export function parseDelete(text: string, x: Extraction | null, today: string): { names: string[]; date: string } | 'unclear' | null {
+  const telugu = teluguDelete(text);
+  if (telugu) {
+    const names = x?.workers.flatMap((w) => (w.name ? [w.name] : [])) ?? [];
+    if (!names.length && x?.question_worker) names.push(x.question_worker);
+    const said = telugu.day === 'other' ? x?.date : telugu.day ?? 'today';
+    if (!names.length || !said) return 'unclear';
+    // The AI read another day than the words we know: ask instead of deleting the wrong day.
+    if (telugu.day !== 'other' && x?.date && resolveDate(x.date, today).date !== resolveDate(said, today).date) return 'unclear';
+    const { date, note } = resolveDate(said, today);
+    return note ? 'unclear' : { names, date };
+  }
   const m = text.trim().match(/^(?:please\s+)?(?:delete|remove|erase)\s+(.+)$/is);
   if (!m) return null;
   let rest = m[1]!;
@@ -301,21 +317,25 @@ export function parseDelete(text: string, x: Extraction | null, today: string): 
   return names.length ? { names, date } : 'unclear';
 }
 
-const isNamed = (e: DraftEntry, name: string) => normalize(e._name) === normalize(name) || Boolean(e._label && normalize(e._label).startsWith(normalize(name)));
+const isNamed = (e: DraftEntry, name: string) => sound(e._name) === sound(name) || Boolean(e._label && normalize(e._label).startsWith(normalize(name)));
+
+const ASK_DELETE = 'Whose entry should I delete, and for which day? For example:\nDelete Kumar\'s entry for today';
 
 const clone = (d: Draft): Draft => JSON.parse(JSON.stringify(d)) as Draft;
 
-export function step(text: string, x: Extraction | null, pending: Draft | null, ctx: Context): Step {
+export function step(message: string, x: Extraction | null, pending: Draft | null, ctx: Context): Step {
+  const text = plainDigits(message);
   const t = normalize(text) || text.trim();
-  const plain = t.replace(/ please$| sir$| madam$/, '');
-  if (NO.test(plain) && pending?.ask?.kind !== 'site') return { action: 'cancel' };
+  const plain = t.replace(/ (please|sir|madam|andi|అండి|ప్లీజ్)$/, '');
+  const yes = YES.test(plain) || TELUGU_YES.has(plain);
+  if ((NO.test(plain) || TELUGU_NO.has(plain)) && pending?.ask?.kind !== 'site') return { action: 'cancel' };
   if (/^(cancel|stop)$/.test(plain)) return { action: 'cancel' };
-  if (HELP.test(plain)) return { action: 'help' };
+  if (HELP.test(plain) || TELUGU_HELP.has(plain)) return { action: 'help' };
   const report = plain.match(REPORT);
   if (report) return { action: 'report', date: resolveDate(report[1] ?? null, ctx.today).date };
 
   const removal = parseDelete(text, x, ctx.today);
-  if (removal === 'unclear') return { action: 'say', text: 'Whose entry should I delete, and for which day? For example:\nDelete Kumar\'s entry for today' };
+  if (removal === 'unclear') return { action: 'say', text: ASK_DELETE };
   if (removal) {
     const draft: Draft = pending ? clone(pending) : { entries: [], ask: null };
     const unknown: string[] = [];
@@ -334,16 +354,18 @@ export function step(text: string, x: Extraction | null, pending: Draft | null, 
     const draft = clone(pending);
     if (draft.ask) {
       if (answer(draft, draft.ask, text, x)) return { action: 'draft', draft: resolveDraft(draft, ctx) };
-      if (YES.test(plain)) return { action: 'draft', draft, note: 'I need this answer before I can save.' };
-    } else if (YES.test(plain)) {
+      if (yes) return { action: 'draft', draft, note: 'I need this answer before I can save.' };
+    } else if (yes) {
       return { action: 'confirm' };
     }
-  } else if (YES.test(plain)) {
+  } else if (yes) {
     return { action: 'unclear' };
   }
 
   if (!x) return { action: 'unclear' };
   if (x.intent === 'help') return { action: 'help' };
+  // Reached only when the words above did not say so plainly.
+  if (x.intent === 'delete') return { action: 'say', text: ASK_DELETE };
   if (x.intent === 'question') return { action: 'question', worker: x.question_worker, period: x.question_period };
   if (x.intent === 'report') return { action: 'report', date: resolveDate(x.date, ctx.today).date };
 
@@ -471,7 +493,7 @@ export function describeDraft(draft: Draft, today: string, existing: (Existing |
 }
 
 export const HELP_TEXT = [
-  'Send me the details of one worker, or of many workers in one message. For example:',
+  'Send me the details of one worker, or of many workers in one message, in English or Telugu. For example:',
   '"Kumar came from Hyderabad, transport 500, food 500, working at Microsoft site for 2 days, staying at office."',
   '',
   'For many workers, write each one on a new line.',

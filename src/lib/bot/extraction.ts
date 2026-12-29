@@ -45,7 +45,7 @@ const workerSchema = z.object({
 export const extractionSchema = z.object({
   intent: z.preprocess(
     (v) => (typeof v === 'string' ? v.toLowerCase().trim() : v),
-    z.enum(['entry', 'correct', 'confirm', 'cancel', 'question', 'report', 'help']).catch('entry')
+    z.enum(['entry', 'correct', 'confirm', 'cancel', 'question', 'report', 'help', 'delete']).catch('entry')
   ),
   date: text(20),
   question_worker: text(80),

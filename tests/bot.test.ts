@@ -244,6 +244,56 @@ test('wage answers in different shapes', () => {
   assert.deepEqual(parseNewWorkerAnswer('his job is bar bender and wage is 850'), { wage: 850, trade: 'Bar bender' });
 });
 
+test('Telugu: YES and NO in Telugu letters or typed in English letters', () => {
+  const d = draftOf(step('రమేష్ కుమార్ భోజనం 200', x({ workers: [{ name: 'Ramesh Kumar', food: 200 }] }), null, ctx));
+  for (const w of ['అవును', 'అవును.', 'సరే అండి', 'సేవ్ చేయండి', 'ఓకే', 'avunu', 'Sare andi', 'save cheyyi']) assert.equal(step(w, null, d, ctx).action, 'confirm', w);
+  for (const w of ['వద్దు', 'వద్దు అండి', 'కాదు', 'క్యాన్సిల్ చేయి', 'vaddu', 'kadu andi']) assert.equal(step(w, null, d, ctx).action, 'cancel', w);
+  for (const w of ['అవును కానీ భోజనం 300', 'సరే రేపు చెప్తా', 'అవ', 'వద']) assert.ok(!['confirm', 'cancel'].includes(step(w, x({ intent: 'confirm' }), d, ctx).action), w);
+  assert.equal(step('నమస్తే', null, null, ctx).action, 'help');
+  assert.equal(step('అవును', null, null, ctx).action, 'unclear');
+});
+
+test('Telugu: a name spelled another way is a question, never a second worker', () => {
+  const c: Context = { ...ctx, workers: [{ id: 'l', name: 'Lakshmi Prasad', code: 'E-9', trade: 'Mason' }, { id: 's', name: 'Srinu', code: 'E-8', trade: 'Helper' }] };
+  assert.equal(matchWorker('Laxmi Prasadh', c.workers).kind, 'ask');
+  assert.equal(matchWorker('Sreenu', c.workers).kind, 'ask');
+  assert.equal(matchWorker('Venkat', c.workers).kind, 'none');
+});
+
+test('Telugu: answers to the questions', () => {
+  let d = draftOf(step('సురేష్ భోజనం 200', x({ workers: [{ name: 'Suresh', food: 200 }] }), null, ctx));
+  assert.equal(draftOf(step('౨', null, d, ctx)).entries[0]!.employee_id, 'w3', 'Telugu number');
+  assert.equal(draftOf(step('సురేష్ రెడ్డి', x({ workers: [{ name: 'Suresh Reddy' }] }), d, ctx)).entries[0]!.employee_id, 'w2');
+  assert.equal(draftOf(step('కొత్త', null, d, ctx)).ask?.kind, 'new_worker');
+  assert.equal(draftOf(step('kotha worker', null, d, ctx)).ask?.kind, 'new_worker');
+  d = draftOf(step('m', x({ workers: [{ name: 'Arun', food: 100 }, { name: 'Bala', food: 100 }] }), null, sixSites));
+  d = draftOf(step('అందరికీ ౭౦౦ హెల్పర్', x({ workers: [{ job: 'Helper', daily_wage: 700 }] }), d, sixSites));
+  assert.deepEqual(d.entries.map((e) => [e.new_employee?.daily_wage, e.new_employee?.trade]), [[700, 'Helper'], [700, 'Helper']]);
+  assert.equal(d.ask?.kind, 'site');
+  assert.ok(draftOf(step('అందరూ 2', null, d, sixSites)).entries.every((e) => e.project_id === 'a'));
+  assert.ok(draftOf(step('మైక్రోసాఫ్ట్', x({ workers: [{ site: 'Microsoft' }] }), d, sixSites)).entries.every((e) => e.project_id === 'm'));
+  d = draftOf(step('m', x({ workers: [{ name: 'Arun', site: 'x' }] }), null, ctx));
+  assert.equal(draftOf(step('700, ఎలక్ట్రీషియన్', null, d, ctx)).entries[0]!._trade, undefined, 'a job is never stored in Telugu letters');
+  assert.equal(draftOf(step('700, ఎలక్ట్రీషియన్', x({ workers: [{ job: 'Electrician' }] }), d, ctx)).entries[0]!.new_employee?.trade, 'Electrician');
+});
+
+test('Telugu: deleting is read from plain words and still needs a YES', () => {
+  const who = (o = {}) => x({ intent: 'delete', workers: [{ name: 'Ramesh Kumar' }], ...o });
+  const del = (s: string, e: Extraction | null = who()) => { const r = step(s, e, null, ctx); return r.action === 'draft' ? [r.draft.entries[0]!.mode, r.draft.entries[0]!.entry_date] : r.action; };
+  assert.deepEqual(del('రమేష్ కుమార్ ఎంట్రీ తీసేయండి'), ['delete', '2026-12-28']);
+  assert.deepEqual(del('రమేష్ కుమార్ నిన్నటి ఎంట్రీ డిలీట్ చేయి', who({ date: 'yesterday' })), ['delete', '2026-12-27']);
+  assert.deepEqual(del('Ramesh Kumar ninna entry delete cheyyi'), ['delete', '2026-12-27']);
+  assert.deepEqual(del('రమేష్ కుమార్ 26 డిసెంబర్ ఎంట్రీ తొలగించు', who({ date: '2026-12-26' })), ['delete', '2026-12-26']);
+  assert.equal(del('రమేష్ కుమార్ మొన్న ఎంట్రీ తొలగించు'), 'say', 'a day nobody could read');
+  assert.equal(del('రమేష్ కుమార్ ఈరోజు ఎంట్రీ తీసేయి', who({ date: 'yesterday' })), 'say', 'the AI and the words disagree');
+  assert.equal(del('రమేష్ కుమార్ ఎంట్రీ తీసేయి', null), 'say', 'no AI, no name');
+  assert.equal(del('ఆ రమేష్ ది అవసరం లేదు'), 'say', 'only the AI thinks it is a deletion');
+  assert.deepEqual(del('రమేష్ కుమార్ భోజనం తీసేయి', x({ intent: 'correct', workers: [{ name: 'Ramesh Kumar', food: 0 }] })), ['set', '2026-12-28']);
+  const d = draftOf(step('రమేష్ కుమార్ ఎంట్రీ తీసేయండి', who(), null, ctx));
+  assert.equal(step('అవును', null, d, ctx).action, 'confirm');
+  assert.equal(step('వద్దు', null, d, ctx).action, 'cancel');
+});
+
 test('bad AI output is contained', () => {
   assert.equal(parseExtraction('sorry, I cannot'), null);
   assert.equal(parseExtraction(null), null);

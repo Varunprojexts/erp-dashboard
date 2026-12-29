@@ -3,7 +3,7 @@ import { rejectUnlessBot } from '@/lib/bot/auth';
 import { parseExtraction } from '@/lib/bot/extraction';
 import { handleBotMessage } from '@/lib/bot/handler';
 
-const MAX_BODY = 50_000;
+const MAX_BODY = 150_000; // a Telugu letter takes 9 characters in a form field
 
 /**
  * One Telegram message from Make.com. Send either JSON or form fields:
