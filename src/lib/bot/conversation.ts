@@ -64,6 +64,8 @@ export type Step =
 
 const YES = /^(yes|y|yeah|yep|ok|okay|k|save|save it|correct|confirm|confirmed|done|haan|ha|👍|✅)$/;
 const NO = /^(no|n|cancel|stop|clear|delete|dont save|do not save|nahi)$/;
+export const isYes = (text: string) => { const t = normalize(text); return YES.test(t) || YES.test(text.trim()) || TELUGU_YES.has(t); };
+export const isNo = (text: string) => { const t = normalize(text); return NO.test(t) || TELUGU_NO.has(t); };
 const HELP = /^(help|start|hi|hello|hey|namaste|menu)$/;
 const REPORT = /^(?:please )?(?:send |give |show )?(?:me )?(?:the )?(today|yesterday)?(?: ?s)? ?(?:the )?(?:daily )?(?:pdf|report)$/;
 const MONEY = ['transport', 'food', 'stay', 'other', 'advance'] as const;
@@ -561,6 +563,8 @@ export const HELP_TEXT: Bi = {
     '',
     'For many workers, write each one on a new line.',
     '',
+    'You can also send the monthly salary sheet as a file (Excel or PDF).',
+    '',
     'I will show you what I understood. Reply YES to save it.',
     '',
     'You can also say:',
@@ -575,6 +579,8 @@ export const HELP_TEXT: Bi = {
     '"కుమార్ హైదరాబాద్ నుంచి వచ్చాడు, రవాణా 500, భోజనం 500, మైక్రోసాఫ్ట్ సైట్‌లో 2 రోజులు పని, ఆఫీస్‌లో ఉంటాడు."',
     '',
     'చాలా మంది ఉంటే, ఒక్కొక్కరి వివరాలు ఒక్కో లైన్‌లో రాయండి.',
+    '',
+    'నెల జీతాల షీట్‌ని ఫైల్‌గా (Excel లేదా PDF) కూడా పంపవచ్చు.',
     '',
     'నాకు అర్థమైనది మీకు చూపిస్తాను. సేవ్ చేయడానికి "అవును" అని పంపండి.',
     '',

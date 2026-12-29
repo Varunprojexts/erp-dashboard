@@ -36,7 +36,7 @@ export async function generateSalarySlipPdf(data: SalarySlipPdfData): Promise<Ui
   pdf.moveDown(16);
   pdf.keyValueRow('Base pay', formatMoneyForPdf(entry.base_pay), MARGIN, contentWidth);
   if (entry.overtime_pay > 0) {
-    pdf.keyValueRow(`Overtime (${entry.overtime_units} units @ ${formatMoneyForPdf(entry.overtime_rate)})`, formatMoneyForPdf(entry.overtime_pay), MARGIN, contentWidth);
+    pdf.keyValueRow(entry.overtime_units > 0 ? `Overtime (${entry.overtime_units} units @ ${formatMoneyForPdf(entry.overtime_rate)})` : 'Overtime', formatMoneyForPdf(entry.overtime_pay), MARGIN, contentWidth);
   }
   if (entry.bonuses > 0) pdf.keyValueRow('Bonuses', formatMoneyForPdf(entry.bonuses), MARGIN, contentWidth);
   if (entry.allowances > 0) pdf.keyValueRow('Allowances', formatMoneyForPdf(entry.allowances), MARGIN, contentWidth);

@@ -26,9 +26,15 @@ export function dayIn(lang: Lang, date: string): string {
   return `${d} ${MONTHS[m! - 1]} ${y}`;
 }
 
+/** "2026-10" -> October 2026 */
+export function monthIn(lang: Lang, month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return lang === 'te' ? `${MONTHS[m! - 1]} ${y}` : new Date(Date.UTC(y!, m! - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
 const MONEY_TE: Record<string, string> = { transport: 'రవాణా', travel: 'రవాణా', food: 'భోజనం', stay: 'బస', accommodation: 'బస', other: 'ఇతర ఖర్చు', advance: 'అడ్వాన్స్' };
 
-/** The database's own messages (0021, 0022) in Telugu. */
+/** The database's own messages (0021 to 0023) in Telugu. */
 export function databaseMessageInTelugu(message: string): string {
   let m = message.match(/^The (\w+) amount for (.+) is already approved/);
   if (m) return `${m[2]}: ${MONEY_TE[m[1]!] ?? m[1]} మొత్తం ఇప్పటికే అప్రూవ్ అయింది. ముందు డాష్‌బోర్డ్‌లో Expenses లో దాన్ని రివర్స్ చేయండి.`;
@@ -38,6 +44,11 @@ export function databaseMessageInTelugu(message: string): string {
   if (m) return `${m[1]}: ఈ అడ్వాన్స్‌లో కొంత ఇప్పటికే కూలి నుంచి కట్ అయింది, కాబట్టి ఇక్కడ మార్చడం కుదరదు.`;
   m = message.match(/^Wages for (.+) for this day are already locked/);
   if (m) return `${m[1]}: ఈ తేదీ కూలి లెక్క ఇప్పటికే పూర్తయింది, కాబట్టి ఈ ఎంట్రీని డిలీట్ చేయడం కుదరదు.`;
+  m = message.match(/^Salary for (.+) is already marked as paid/);
+  if (m) return `${m[1]}: ఈ నెల జీతం ఇప్పటికే ఇచ్చినట్టు డాష్‌బోర్డ్‌లో ఉంది.`;
+  if (/^Payroll for this month is already approved/.test(message)) return 'ఈ నెల జీతాల లెక్క ఇప్పటికే అప్రూవ్ అయింది.';
+  if (/^The dashboard already has a payroll period with other dates/.test(message)) return 'ఈ నెలకి డాష్‌బోర్డ్‌లో వేరే తేదీలతో జీతాల లెక్క ఉంది.';
+  if (/^A worker was added in the meantime/.test(message)) return 'ఈలోపు ఒక వర్కర్ యాడ్ అయ్యారు. దయచేసి ఫైల్ మళ్ళీ పంపండి.';
   if (/future date/.test(message)) return 'రాబోయే తేదీకి ఎంట్రీ సేవ్ చేయడం కుదరదు.';
   if (/^Worker not found/.test(message)) return 'ఈ వర్కర్ దొరకలేదు.';
   if (/^Site not found/.test(message)) return 'ఈ సైట్ దొరకలేదు.';

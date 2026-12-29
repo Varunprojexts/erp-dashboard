@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:calc": "tsx tests/calculations.test.ts",
     "test:bot": "tsx tests/bot.test.ts",
+    "test:salary": "tsx tests/salary.test.ts",
     "test:backup": "tsx tests/backup.test.ts",
     "db:migrate:local": "bash scripts/run_migrations.sh",
     "cf:build": "opennextjs-cloudflare build",

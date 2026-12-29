@@ -38,7 +38,7 @@ export async function POST(req: Request) {
 
   const reply = text
     ? await handleBotMessage({ chatId, messageId, text, senderName: field('sender_name', 80) || 'Telegram user', extraction: parseExtraction(body.extracted) })
-    : { reply: both('Please type the details as text. I cannot read photos or voice messages yet.', 'దయచేసి వివరాలు టైప్ చేసి పంపండి. ఫోటోలు, వాయిస్ మెసేజ్‌లు నేను ఇంకా చదవలేను.'), send_pdf: false, pdf_date: null };
+    : { reply: both('Please type the details as text, or send the salary sheet as an Excel or PDF file. I cannot read photos or voice messages yet.', 'దయచేసి వివరాలు టైప్ చేసి పంపండి, లేదా జీతాల షీట్‌ని Excel లేదా PDF ఫైల్‌గా పంపండి. ఫోటోలు, వాయిస్ మెసేజ్‌లు నేను ఇంకా చదవలేను.'), send_pdf: false, pdf_date: null };
 
   return NextResponse.json({
     ok: true,

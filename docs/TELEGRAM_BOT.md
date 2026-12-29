@@ -6,7 +6,7 @@ the worker and site, asks if anything is unclear, and saves only after YES.
 
 ## Before you start
 
-1. Run `supabase/migrations/0021_daily_entries_and_bot.sql` and then `0022_edit_and_delete_entries.sql` in the Supabase SQL editor.
+1. Run `supabase/migrations/0021_daily_entries_and_bot.sql`, then `0022_edit_and_delete_entries.sql`, then `0023_salary_file.sql` in the Supabase SQL editor.
 2. In Telegram, message **@BotFather**, send `/newbot`, and keep the token it gives you. Only paste it into Make.com.
 3. Make up a long random password (24+ characters). This is the bot secret.
 4. In Cloudflare: Workers & Pages > dashboard > Settings > Variables and Secrets > add a **Secret** named `BOT_API_SECRET` with that password.
@@ -77,6 +77,32 @@ Example answer: {"intent":"entry","date":"today","question_worker":null,"questio
 Example message: రవి నిన్న వరంగల్ నుంచి వచ్చాడు, బస్సుకి 300, భోజనం 200 ఇచ్చాను
 Example answer: {"intent":"entry","date":"yesterday","question_worker":null,"question_period":"today","workers":[{"name":"Ravi","is_new":false,"phone":null,"address":null,"coming_from":"Warangal","job":null,"site":null,"days":null,"stay_details":null,"notes":null,"transport":300,"food":200,"stay":null,"other":null,"advance":null,"daily_wage":null}]}
 ```
+
+## Salary sheet (Excel or PDF)
+
+Send the monthly sheet to the bot as a file. The bot adds the workers it does
+not know, changes agreed amounts that are different, and saves that month's pay
+under **Payroll**: wage (with bonus and leave wages), PF, PT and overtime.
+It first shows what it found and saves nothing before YES.
+
+- The dashboard reads the file itself. The AI step never gets it.
+- The table needs headings, at least "Emp Name" and "Agreed amount" (or "Daily wage"). Excel is safest. A PDF must be saved from Excel, not scanned.
+- The month comes from the message sent with the file, else from the sheet, else from the file name. If there is none, the bot asks.
+- Only the same full name counts as the same worker. The bot asks about names that are close.
+- Lines and totals that do not add up are listed.
+- Sending a corrected sheet again replaces that month's figures, until the month is approved or a salary is marked as paid.
+- An older sheet never changes a wage back.
+- Employer PF and client payments are not saved.
+
+In Make.com, put a **Router** after step 1. The chat route keeps the steps
+above, with the filter `{{1.message.document.file_id}}` *does not exist*. The
+second route has the filter `{{1.message.document.file_id}}` *exists*:
+
+| Module | Settings |
+|---|---|
+| Telegram Bot > Download a File | File ID `{{1.message.document.file_id}}` |
+| HTTP > Make a request | POST `SITE/api/bot/file`, header `x-bot-secret`, body type **multipart/form-data**, "Parse response" on. Text fields `chat_id`, `message_id`, `sender_name` as above and `caption` = `{{1.message.caption}}`. File field `file`: the file from the step before, with the name `{{1.message.document.file_name}}` |
+| Telegram Bot > Send a Text Message | Chat ID `{{1.message.chat.id}}`, text = the reply, no parse mode |
 
 ## Many workers in one message
 

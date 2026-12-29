@@ -4,15 +4,18 @@ import type { DailyEntryRow, Json } from '@/lib/types/database';
 import { formatINR } from '@/lib/calculations/currency';
 import { shiftDate, todayInIndia } from '@/lib/daily/dates';
 import { listDailyEntries, sumDays } from '@/lib/daily/queries';
-import { both, databaseMessageInTelugu, dayIn, joinBi, type Bi, type Lang } from './bilingual';
+import { both, databaseMessageInTelugu, dayIn, joinBi, monthIn, type Bi, type Lang } from './bilingual';
 import { draftReply, HELP_TEXT, noWorker, resolveDate, resolveDraft, step, type Context, type Draft, type DraftEntry, type Existing } from './conversation';
 import type { Extraction } from './extraction';
 import { matchWorker } from './match';
+import { blockers, resolveSalary, salaryReply, salaryStep, startSalaryDraft, type MonthState, type SalaryDraft, type SalaryWorker } from './salary';
+import { SheetError } from '@/lib/sheet/lines';
+import { readSalaryFile } from '@/lib/sheet/salary';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
 export interface BotReply { reply: string; send_pdf: boolean; pdf_date: string | null }
-export interface BotMessage { chatId: string; senderName: string; messageId: string; text: string; extraction: Extraction | null }
+export interface BotMessage { chatId: string; senderName: string; messageId: string; text: string; extraction: Extraction | null; file?: { name: string; bytes: Uint8Array } }
 
 const DRAFT_HOURS = 12;
 const say = (reply: string): BotReply => ({ reply, send_pdf: false, pdf_date: null });
@@ -113,6 +116,121 @@ async function answerQuestion(admin: Admin, org: string, ctx: Context, name: str
   return both(text('en'), text('te'));
 }
 
+const noFunction = (code?: string) => code === 'PGRST202' || code === '42883';
+
+async function loadSalaryWorkers(admin: Admin, org: string): Promise<SalaryWorker[]> {
+  const { data, error } = await admin.from('employees').select('id, full_name, employee_code, base_rate, wage_method').eq('organization_id', org).is('archived_at', null).order('full_name').limit(1000);
+  if (error) throw error;
+  return (data as any[]).map((w) => ({ id: w.id, name: w.full_name, code: w.employee_code, rate: Number(w.base_rate), method: w.wage_method }));
+}
+
+async function loadMonth(admin: Admin, org: string, month: string | null): Promise<MonthState> {
+  const state: MonthState = { locked: false, existing: [], paid: [], later: false };
+  if (!month) return state;
+  const { data, error } = await admin.from('payroll_periods').select('id, start_date, status').eq('organization_id', org).gte('start_date', `${month}-01`).limit(200);
+  if (error) throw error;
+  const periods = data as { id: string; start_date: string; status: string }[];
+  const now = periods.find((p) => p.start_date === `${month}-01`);
+  const later = periods.filter((p) => p.start_date.slice(0, 7) > month).map((p) => p.id);
+  if (now) {
+    const entries = await admin.from('payroll_entries').select('employee_id, paid_amount').eq('payroll_period_id', now.id).limit(1000);
+    if (entries.error) throw entries.error;
+    const rows = entries.data as { employee_id: string; paid_amount: number }[];
+    state.locked = !['draft', 'calculated', 'reviewed'].includes(now.status);
+    state.existing = rows.map((r) => r.employee_id);
+    state.paid = rows.filter((r) => Number(r.paid_amount) > 0).map((r) => r.employee_id);
+  }
+  if (later.length) {
+    // An old sheet must not bring back an old wage.
+    const { data: some, error: e } = await admin.from('payroll_entries').select('id').in('payroll_period_id', later).limit(1);
+    if (e) throw e;
+    state.later = some.length > 0;
+  }
+  return state;
+}
+
+interface Stored { id: string; payload: Json }
+
+/** Stores the draft and asks for YES, or says why it cannot be saved. */
+async function offerSalary(admin: Admin, org: string, chatId: string, stored: Stored | null, draft: SalaryDraft, workers: SalaryWorker[], note?: Bi): Promise<BotReply> {
+  const wrong = draft.ask ? undefined : blockers(draft);
+  const state = draft.ask ? { locked: false, existing: [], paid: [], later: false } : await loadMonth(admin, org, draft.month);
+  const paid = draft.rows.filter((r) => r.pay && r.employee_id && state.paid.includes(r.employee_id));
+  const stop: Bi | undefined = wrong
+    ? { en: `Nothing is saved. ${wrong.en}\n\nPlease correct the file and send it again.`, te: `ఏమీ సేవ్ కాలేదు. ${wrong.te}\n\nఫైల్ సరిచేసి మళ్ళీ పంపండి.` }
+    : state.locked
+      ? { en: `Nothing is saved. Payroll for ${monthIn('en', draft.month!)} is already approved in the dashboard, so I cannot change it.`, te: `ఏమీ సేవ్ కాలేదు. ${monthIn('te', draft.month!)} జీతాల లెక్క ఇప్పటికే అప్రూవ్ అయింది, కాబట్టి మార్చలేను.` }
+      : paid.length
+        ? { en: `Nothing is saved. These salaries for ${monthIn('en', draft.month!)} are already marked as paid: ${paid.slice(0, 20).map((r) => r.name).join(', ')}.`, te: `ఏమీ సేవ్ కాలేదు. ${paid.length} మందికి ${monthIn('te', draft.month!)} జీతం ఇప్పటికే ఇచ్చినట్టు ఉంది.` }
+        : undefined;
+  if (stop) {
+    if (stored) {
+      const r = await admin.from('bot_drafts').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', stored.id).eq('status', 'pending');
+      if (r.error) throw r.error;
+    }
+    return say(biReply(stop));
+  }
+  const reply = salaryReply(draft, workers, state, note);
+  const payload = draft as unknown as Json;
+  const saved = stored
+    ? await admin.from('bot_drafts').update({ payload, updated_at: new Date().toISOString() }).eq('id', stored.id).eq('status', 'pending')
+    : await admin.from('bot_drafts').insert({ organization_id: org, chat_id: chatId, payload });
+  if (saved.error) throw saved.error;
+  return say(reply);
+}
+
+async function respondToFile(admin: Admin, org: string, msg: BotMessage, stored: Stored | null): Promise<BotReply> {
+  if (stored && (stored.payload as any).kind !== 'salary') return sayBi(
+    'Your earlier message is still waiting. Reply YES to save it or NO to cancel it. After that, send the file again.',
+    'మీ ముందు మెసేజ్ ఇంకా వేచి ఉంది. సేవ్ చేయాలంటే "అవును", వద్దంటే "వద్దు" అని పంపండి. తర్వాత ఫైల్ మళ్ళీ పంపండి.'
+  );
+  let draft: SalaryDraft;
+  const today = todayInIndia();
+  try { draft = startSalaryDraft(await readSalaryFile(msg.file!.bytes, msg.file!.name, msg.text), msg.file!.name, today); }
+  catch (e) {
+    if (e instanceof SheetError) return sayBi(e.en, e.te);
+    console.error('salary file failed', e);
+    return sayBi('I could not read this file. If it is a PDF, please send the Excel file instead.', 'ఈ ఫైల్ చదవలేకపోయాను. ఇది PDF అయితే, దయచేసి Excel ఫైల్ పంపండి.');
+  }
+  if (draft.month && draft.month > today.slice(0, 7)) draft.month = null;
+  const workers = await loadSalaryWorkers(admin, org);
+  return offerSalary(admin, org, msg.chatId, stored, resolveSalary(draft, workers), workers);
+}
+
+async function respondToSalary(admin: Admin, org: string, msg: BotMessage, stored: Stored): Promise<BotReply> {
+  const workers = await loadSalaryWorkers(admin, org);
+  const draft = stored.payload as unknown as SalaryDraft;
+  const result = salaryStep(msg.text, draft, workers, todayInIndia());
+  if (result.action === 'say') return say(biReply(result.text));
+  if (result.action === 'draft') return offerSalary(admin, org, msg.chatId, stored, result.draft, workers, result.note);
+  if (result.action === 'cancel') {
+    const r = await admin.from('bot_drafts').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', stored.id).eq('status', 'pending');
+    if (r.error) throw r.error;
+    return sayBi('Cancelled. Nothing was saved.', 'రద్దు చేశాను. ఏమీ సేవ్ కాలేదు.');
+  }
+  const { data, error } = await admin.rpc('fn_confirm_salary_draft', { p_draft_id: stored.id, p_sender_name: msg.senderName });
+  if (error) {
+    if (noFunction(error.code)) return sayBi('Not saved: the dashboard\'s database is not ready for salary files yet.', 'సేవ్ కాలేదు: జీతాల ఫైల్స్ కోసం డాష్‌బోర్డ్ డేటాబేస్ ఇంకా సిద్ధంగా లేదు.');
+    if (error.code === 'P0001') return sayBi(
+      `Not saved: ${error.message}\n\nReply NO to cancel, or correct this in the dashboard and reply YES again.`,
+      `సేవ్ కాలేదు: ${databaseMessageInTelugu(error.message)}\n\nవద్దంటే "వద్దు" అని పంపండి. లేదా డాష్‌బోర్డ్‌లో సరిచేసి మళ్ళీ "అవును" అని పంపండి.`
+    );
+    throw error;
+  }
+  const done = data as { new: number; wages: number; paid: number } | null;
+  if (!done) return sayBi('This was already saved.', 'ఇది ఇప్పటికే సేవ్ అయింది.');
+  const all = joinBi([
+    { en: 'Saved.', te: 'సేవ్ అయింది.' },
+    done.new > 0 && { en: `New workers: ${done.new}.`, te: `కొత్త వర్కర్లు: ${done.new}.` },
+    done.wages > 0 && { en: `Wages changed: ${done.wages}.`, te: `కూలి మారినవారు: ${done.wages}.` },
+    done.paid > 0 && {
+      en: `Pay for ${monthIn('en', draft.month!)}: ${done.paid} workers. To check it, approve it and mark it as paid, open Payroll in the dashboard.`,
+      te: `${monthIn('te', draft.month!)} జీతం: ${done.paid} మంది. చూసి అప్రూవ్ చేయడానికి, ఇచ్చినట్టు రాయడానికి డాష్‌బోర్డ్‌లో Payroll తెరవండి.`,
+    },
+  ])!;
+  return say(biReply(all));
+}
+
 async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotReply> {
   const { data: row, error } = await admin.from('bot_drafts').select('id, payload, updated_at').eq('chat_id', msg.chatId).eq('status', 'pending').maybeSingle();
   if (error) throw error;
@@ -127,6 +245,9 @@ async function respond(admin: Admin, org: string, msg: BotMessage): Promise<BotR
     stored = null;
     expired = true;
   }
+
+  if (msg.file) return respondToFile(admin, org, msg, stored);
+  if (stored && (stored.payload as any).kind === 'salary') return respondToSalary(admin, org, msg, stored);
 
   const pending = stored ? (stored.payload as unknown as Draft) : null;
   const dates = new Set([resolveDate(msg.extraction?.date ?? null, todayInIndia()).date, ...(pending?.entries.map((e) => e.entry_date) ?? [])]);
@@ -223,7 +344,7 @@ export async function handleBotMessage(msg: BotMessage): Promise<BotReply> {
   }
 
   // Claim the message first: Make.com may retry, and a retry must never act twice.
-  const claimed = await admin.from('bot_messages').insert({ organization_id: org, chat_id: msg.chatId, message_id: msg.messageId, body: msg.text });
+  const claimed = await admin.from('bot_messages').insert({ organization_id: org, chat_id: msg.chatId, message_id: msg.messageId, body: msg.file ? `[file] ${msg.file.name}` : msg.text });
   if (claimed.error) {
     if (claimed.error.code !== '23505') throw claimed.error;
     const { data: earlier } = await admin.from('bot_messages').select('reply').eq('chat_id', msg.chatId).eq('message_id', msg.messageId).single();

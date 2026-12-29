@@ -1181,6 +1181,7 @@ export interface Database {
       fn_approve_daily_entries: { Args: { p_organization_id: string; p_date: string; p_actor: string }; Returns: number };
       fn_delete_daily_entry: { Args: { p_organization_id: string; p_entry_id: string; p_actor: string }; Returns: undefined };
       fn_confirm_bot_draft: { Args: { p_draft_id: string; p_sender_name: string }; Returns: number };
+      fn_confirm_salary_draft: { Args: { p_draft_id: string; p_sender_name: string }; Returns: Json };
       fn_assign_worker: {
         Args: {
           p_organization_id: string; p_project_id: string; p_employee_id: string; p_trade: string;
