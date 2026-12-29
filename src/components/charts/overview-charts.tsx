@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatINR } from '@/lib/calculations/currency';
 import { statusLabel } from '@/components/status-badge';
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 // Colours come from globals.css, so every chart follows the light and dark modes.
 const ORANGE = 'hsl(var(--chart))';
 const LINE = 'hsl(var(--chart-line))';
-const BLUE = 'hsl(var(--chart-alt))';
+const CREAM = 'hsl(var(--chart-alt))';
 const GREEN = 'hsl(var(--chart-good))';
 const INK = 'hsl(var(--foreground))';
 const QUIET = 'hsl(var(--muted-foreground))';
@@ -47,24 +47,36 @@ function Marker({ cx = 0, cy = 0, index = 0, payload, count }: { cx?: number; cy
   );
 }
 
+const hoveredIndex = (e: { activeTooltipIndex?: number | string | null }) => (e.activeTooltipIndex == null ? null : Number(e.activeTooltipIndex));
+
+// Kept outside the chart: with new ones on every render, Recharts jumps back to the default point.
+const noBox = () => null;
+const GUIDE = { stroke: 'hsl(var(--tint) / 0.25)' };
+
 export function SpendingChart({ days }: { days: SpendDay[] }) {
   const id = useSvgId();
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [visit, setVisit] = useState(0);
   if (!days.some((d) => d.total > 0)) return <Empty>No spending entered in these days yet.</Empty>;
   const latest = days.reduce((found, d, i) => (d.total > 0 ? i : found), 0);
+  const at = hovered !== null && hovered < days.length ? hovered : latest;
+  const trail = Math.max(2, Math.round(days.length / 5));
+  // A function, not a field in the data: new data would make the chart forget where the pointer is.
+  const lit = (d: SpendDay) => { const i = days.indexOf(d); return i <= at && i >= at - trail ? d.total : null; };
   return (
     <div>
       <ResponsiveContainer width="100%" height={270}>
-        <ComposedChart key={days.length} data={days} margin={{ top: 72, right: 0, left: 0, bottom: 0 }}>
+        <ComposedChart key={visit} data={days} margin={{ top: 72, right: 0, left: 0, bottom: 0 }} onMouseMove={(e) => setHovered(hoveredIndex(e))} onMouseLeave={() => { setHovered(null); setVisit(visit + 1); /* a fresh chart, back on the latest day */ }}>
           <defs>
             <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor={ORANGE} stopOpacity={0.85} />
-              <stop offset="1" stopColor={ORANGE} stopOpacity={0.04} />
+              <stop offset="0" stopColor={ORANGE} stopOpacity={0.7} />
+              <stop offset="1" stopColor={ORANGE} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="hsl(var(--tint) / 0.08)" />
+          <CartesianGrid stroke="hsl(var(--tint) / 0.1)" strokeDasharray="4 5" />
           <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} minTickGap={18} height={26} />
           <YAxis orientation="right" tick={TICK} tickLine={false} axisLine={false} width={50} tickCount={5} tickFormatter={(n: number) => `₹${compact(n)}`} />
-          <Tooltip defaultIndex={latest} content={() => null} cursor={{ stroke: 'hsl(var(--tint) / 0.25)' }} />
+          <Tooltip defaultIndex={latest} content={noBox} cursor={GUIDE} />
           {/* Draws nothing: a bar makes each day a slot, so points line up with their dates and the strip below. */}
           <Bar dataKey="workers" yAxisId="slots" fill="none" isAnimationActive={false} />
           <YAxis yAxisId="slots" hide />
@@ -75,6 +87,16 @@ export function SpendingChart({ days }: { days: SpendDay[] }) {
             strokeWidth={2}
             fill={`url(#${id})`}
             isAnimationActive={false}
+            activeDot={false}
+          />
+          {/* The lit stretch that leads up to the marker. */}
+          <Line type="linear" dataKey={lit} stroke={INK} strokeWidth={2} strokeLinecap="round" dot={false} activeDot={false} isAnimationActive={false} style={{ filter: `drop-shadow(0 0 5px ${LINE})` }} />
+          {/* Draws only the marker. Last, so its bubble is on top of both lines. */}
+          <Line
+            dataKey="total"
+            stroke="none"
+            dot={false}
+            isAnimationActive={false}
             activeDot={(p: object) => {
               const { key, ...rest } = p as { key?: string };
               return <Marker key={key} {...rest} count={days.length} />;
@@ -83,7 +105,7 @@ export function SpendingChart({ days }: { days: SpendDay[] }) {
         </ComposedChart>
       </ResponsiveContainer>
       <div className="mr-[50px] mt-1 flex gap-1" aria-hidden>
-        {days.map((d) => <span key={d.date} className={cn('h-1.5 flex-1 rounded-full', d.workers ? 'bg-[hsl(var(--chart-good))]' : 'bg-tint/10')} />)}
+        {days.map((d, i) => <span key={d.date} className={cn('h-1.5 flex-1 rounded-full transition-opacity', d.workers ? 'bg-[hsl(var(--chart-good))]' : 'bg-tint/10', d.workers && i !== at && 'opacity-45')} />)}
       </div>
     </div>
   );
@@ -97,7 +119,7 @@ function MonthBubble({ active, payload }: { active?: boolean; payload?: { payloa
   return (
     <div className="min-w-44 rounded-xl border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-lg">
       <p className="mb-1 text-muted-foreground">{m.name}</p>
-      {([['Salaries', m.salary, ORANGE], ['Daily spending', m.daily, BLUE]] as const).map(([name, value, color]) => (
+      {([['Salaries', m.salary, ORANGE], ['Daily spending', m.daily, CREAM]] as const).map(([name, value, color]) => (
         <p key={name} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} />{name}<span className="ml-auto pl-4 font-medium">{rupees(value)}</span></p>
       ))}
       <p className="mt-1 flex justify-between border-t pt-1"><span>Total</span><span className="font-medium">{rupees(m.total)}</span></p>
@@ -105,26 +127,68 @@ function MonthBubble({ active, payload }: { active?: boolean; payload?: { payloa
   );
 }
 
-/** One bar a month: salaries with that month's daily spending on top, and the total above the bar. */
+/**
+ * One see-through bar a month: salaries, with that month's daily spending on top. The month under
+ * the pointer, or else the most expensive one, stands out and has its total in green.
+ */
 export function MonthsChart({ months }: { months: SpendMonth[] }) {
+  const id = useSvgId();
+  const [hovered, setHovered] = useState<number | null>(null);
   if (!months.some((m) => m.total > 0)) return <Empty>No salaries or daily spending in these months yet.</Empty>;
-  const label = (p: unknown) => {
-    const { x = 0, y = 0, width = 0, value = 0 } = p as { x?: number; y?: number; width?: number; value?: number };
-    return value > 0 ? <text x={Number(x) + Number(width) / 2} y={Number(y) - 9} textAnchor="middle" fontSize={13} fontWeight={500} fill={INK}>{value >= 100_000 ? `₹${compact(value)}` : rupees(value)}</text> : <g />;
+  const at = hovered ?? months.reduce((found, m, i) => (m.total > months[found]!.total ? i : found), 0);
+  const shape = (p: unknown) => {
+    const { x = 0, y = 0, width = 0, height = 0, payload } = p as { x?: number; y?: number; width?: number; height?: number; payload?: SpendMonth };
+    if (!payload || payload.total <= 0) return <g />;
+    const lit = months[at]?.date === payload.date;
+    const daily = (height * payload.daily) / payload.total;
+    const salary = height - daily;
+    const top = y + daily;
+    return (
+      <g>
+        <g opacity={lit ? 1 : 0.6}>
+          {salary > 0 && <rect x={x} y={top} width={width} height={salary} rx={Math.min(5, salary / 2)} fill={`url(#${id}s)`} />}
+          {salary > 0 && <rect x={x} y={top} width={width} height={3} rx={1.5} fill={ORANGE} />}
+          {daily > 0 && <rect x={x} y={y} width={width} height={Math.max(0, daily - 2)} rx={Math.min(5, daily / 2)} fill={`url(#${id}d)`} />}
+          {daily > 0 && <rect x={x} y={y} width={width} height={Math.min(3, daily)} rx={1.5} fill={CREAM} />}
+        </g>
+        <BarTotal mid={x + width / 2} y={y} text={`₹${compact(payload.total)}`} lit={lit} />
+      </g>
+    );
   };
   return (
     <ResponsiveContainer width="100%" height={279}>
-      <ComposedChart data={months} margin={{ top: 30, right: 0, left: 0, bottom: 0 }} barCategoryGap="22%">
-        <CartesianGrid stroke="hsl(var(--tint) / 0.08)" vertical={false} />
+      <BarChart data={months} margin={{ top: 36, right: 0, left: 0, bottom: 0 }} barCategoryGap="4%" onMouseMove={(e) => setHovered(hoveredIndex(e))} onMouseLeave={() => setHovered(null)}>
+        <defs>
+          <Fade id={`${id}s`} color={ORANGE} from={0.5} />
+          <Fade id={`${id}d`} color={CREAM} from={0.5} to={0.2} />
+        </defs>
+        <CartesianGrid stroke="hsl(var(--tint) / 0.1)" strokeDasharray="4 5" vertical={false} />
         <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} interval={0} height={26} />
         <YAxis orientation="right" tick={TICK} tickLine={false} axisLine={false} width={50} tickCount={5} tickFormatter={(n: number) => `₹${compact(n)}`} />
-        <Tooltip content={<MonthBubble />} cursor={{ fill: 'hsl(var(--tint) / 0.06)' }} />
-        <Bar dataKey="salary" stackId="m" fill={ORANGE} stroke="hsl(var(--card))" strokeWidth={1} maxBarSize={72} isAnimationActive={false} />
-        <Bar dataKey="daily" stackId="m" fill={BLUE} stroke="hsl(var(--card))" strokeWidth={1} maxBarSize={72} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-        {/* Draws only the totals, at the top of each bar. */}
-        <Line dataKey="total" stroke="none" dot={false} activeDot={false} isAnimationActive={false} label={label} />
-      </ComposedChart>
+        <Tooltip content={<MonthBubble />} cursor={false} />
+        <Bar dataKey="total" maxBarSize={96} shape={shape} isAnimationActive={false} />
+      </BarChart>
     </ResponsiveContainer>
+  );
+}
+
+const shortRupees = (n: number) => (n >= 100_000 ? `₹${compact(n)}` : rupees(n));
+
+const Fade = ({ id, color, from, to = 0 }: { id: string; color: string; from: number; to?: number }) => (
+  <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stopColor={color} stopOpacity={from} />
+    <stop offset="1" stopColor={color} stopOpacity={to} />
+  </linearGradient>
+);
+
+/** The number above a bar; the bar that stands out has it in a green pill. */
+function BarTotal({ mid, y, text, lit = false }: { mid: number; y: number; text: string; lit?: boolean }) {
+  const pill = Math.max(46, text.length * 8 + 18);
+  return (
+    <>
+      {lit && <rect x={mid - pill / 2} y={y - 32} width={pill} height={24} rx={9} fill={GREEN} />}
+      <text x={mid} y={y - 15} textAnchor="middle" fontSize={13} fontWeight={500} fill={lit ? 'hsl(var(--success-foreground))' : INK}>{text}</text>
+    </>
   );
 }
 
@@ -135,19 +199,15 @@ interface BarShape { x?: number; y?: number; width?: number; height?: number; pa
 export function FadeBars({ data, money = false, empty, height = 250 }: { data: BarItem[]; money?: boolean; empty: string; height?: number }) {
   const id = useSvgId();
   if (!data.some((d) => d.value > 0)) return <Empty>{empty}</Empty>;
-  const show = (n: number) => (money ? (n >= 100_000 ? `₹${compact(n)}` : rupees(n)) : n.toLocaleString('en-IN'));
+  const show = (n: number) => (money ? shortRupees(n) : n.toLocaleString('en-IN'));
   const shape = (p: unknown) => {
     const { x = 0, y = 0, width = 0, height: h = 0, payload } = p as BarShape;
     if (!payload) return <g />;
-    const label = show(payload.value);
-    const mid = x + width / 2;
-    const pill = Math.max(46, label.length * 8 + 18);
     return (
       <g>
         <rect x={x} y={y} width={width} height={h} rx={5} fill={`url(#${id}${payload.highlight ? 'g' : 'o'})`} />
         <rect x={x} y={y} width={width} height={3} rx={1.5} fill={payload.highlight ? GREEN : ORANGE} />
-        {payload.highlight && <rect x={mid - pill / 2} y={y - 32} width={pill} height={24} rx={9} fill={GREEN} />}
-        <text x={mid} y={y - 15} textAnchor="middle" fontSize={13} fontWeight={500} fill={payload.highlight ? 'hsl(var(--success-foreground))' : INK}>{label}</text>
+        <BarTotal mid={x + width / 2} y={y} text={show(payload.value)} lit={payload.highlight} />
       </g>
     );
   };
@@ -155,12 +215,8 @@ export function FadeBars({ data, money = false, empty, height = 250 }: { data: B
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 36, right: 0, left: 0, bottom: 0 }} barCategoryGap="4%">
         <defs>
-          {[['o', ORANGE], ['g', GREEN]].map(([k, color]) => (
-            <linearGradient key={k} id={id + k} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor={color} stopOpacity={0.6} />
-              <stop offset="1" stopColor={color} stopOpacity={0.03} />
-            </linearGradient>
-          ))}
+          <Fade id={`${id}o`} color={ORANGE} from={0.35} />
+          <Fade id={`${id}g`} color={GREEN} from={0.6} />
         </defs>
         <XAxis dataKey="name" tick={TICK} tickLine={false} axisLine={false} interval={0} />
         <YAxis hide domain={[0, 'dataMax']} />

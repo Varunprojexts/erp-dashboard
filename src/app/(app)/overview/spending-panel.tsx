@@ -64,7 +64,7 @@ export function SpendingPanel({ days, months, welcome, today }: { days: DaySpend
             </div>
           </CardHeader>
           <CardContent>
-            {monthly ? <MonthsChart months={months} /> : <SpendingChart days={shown} />}
+            {monthly ? <MonthsChart months={months} /> : <SpendingChart key={range} days={shown} />}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm">
               <p className="text-muted-foreground">Average per {monthly ? 'month' : 'working day'} <span className="ml-1 font-medium text-foreground">{formatINR(counted ? total / counted : 0, { decimals: 0 })}</span></p>
               <p className="flex flex-wrap gap-x-5 gap-y-1">
